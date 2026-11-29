@@ -3651,6 +3651,8 @@ function ssAutoBtnHtml(day) {
     <small>${pv.pairs.length} Paar${pv.pairs.length === 1 ? '' : 'e'} möglich | spart ca. ${pv.save} min pro Training</small></button>`;
 }
 // Übungsname: Zusatz in Klammern kleiner und grau, z. B. „Bankdrücken Flachbank (Langhantel)“
+// v409 (User-Wunsch): Übungsname im Training etwas größer und kontrastreicher (.ex-nm)
+const exNmHtml = name => `<span class="ex-nm">${exTitleHtml(name)}</span>`;
 function exTitleHtml(name) {
   const m = /^(.*\S)\s*(\([^()]*\))$/.exec(name);
   return m ? `${esc(m[1])} <span class="ex-paren">${esc(m[2])}</span>` : esc(name);
@@ -4295,7 +4297,7 @@ const views = {
     back: p => p.ret && swapReturn ? [swapReturn.view, swapReturn.params] : p.name ? ['libex', { name: p.name }] : ['library', {}], render: renderLibAdd },
   libex:    { title: p => p.name, tab: p => p.tab || 'plan', back: p => [p.from || 'library', p.fromParams || {}], render: renderLibEx },
   // aus der Wochenansicht geöffnet: params.week = roundKey dieser Woche
-  session:  { title: p => p.edit ? 'Bearbeiten' : 'Training', tab: p => p.week ? 'start' : 'history',
+  session:  { title: p => p.edit ? 'Bearbeiten' : (s => s && s.cycleStart ? `Training | Zyklus ${cycNoOf(s)}` : 'Training')(data.sessions.find(x => x.id === p.id)), tab: p => p.week ? 'start' : 'history',
     back: p => p.edit ? ['session', { id: p.id, week: p.week }] : p.week ? ['week', { key: p.week }] : ['history', {}],
     cancel: p => p.edit ? { ask: 'Bearbeitung abbrechen?\n\nDeine Änderungen an diesem Training werden nicht gespeichert.',
       run: () => { sessionEdit = null; go('session', { id: p.id, week: p.week }); } } : null,
@@ -5084,13 +5086,13 @@ function renderTraining() {
     h += `<section class="card ex-card tint-${ei % 4}${pr ? ' ss-card' : ''}${swipe && ei === cur && draft.slide ? ` slide-${draft.slide}` : ''}" data-ei="${ei}"${vis(ei) ? '' : ' hidden'}>
       <div class="ex-head">
         <h2>${pr ? `<span class="ss-badge" aria-label="Übung ${pr.role} im Supersatz">${pr.role}</span>` : ''}${libEntry(en.name) ? `<button class="lib-link" data-action="lib-open" data-name="${esc(en.name)}"
-          aria-label="Ausführung ansehen">${mini ? `${mini}<span class="exfig-ttl">${exTitleHtml(en.name)} <span class="info-dot">i</span></span>` : `${exTitleHtml(en.name)} <span class="info-dot">i</span>`}</button>` : mini ? `<span class="exfig-row">${mini}<span class="exfig-ttl">${exTitleHtml(en.name)}</span></span>` : exTitleHtml(en.name)}</h2>
+          aria-label="Ausführung ansehen">${mini ? `${mini}<span class="exfig-ttl">${exNmHtml(en.name)} <span class="info-dot">i</span></span>` : `${exNmHtml(en.name)} <span class="info-dot">i</span>`}</button>` : mini ? `<span class="exfig-row">${mini}<span class="exfig-ttl">${exNmHtml(en.name)}</span></span>` : exNmHtml(en.name)}</h2>
         <button class="det-btn ord-btn" data-action="reorder-toggle" data-ei="${ei}" aria-label="Reihenfolge ändern">⇅</button>
         ${`<div class="ex-tools">
           ${feat('tr-comment') ? `<button class="icon-btn bubble ${hasComment ? 'has' : ''}" data-action="comment-toggle"
             data-ei="${ei}" aria-label="Kommentar">💬 Kommentar</button>` : ''}
           <button class="icon-btn swap" data-action="rep-open" data-ei="${ei}">⇄ Ersetzen</button>
-          ${en.added || draft.entries.length < 2 ? '' : `<button class="icon-btn skip-btn" data-action="tr-skip-ex" data-ei="${ei}">✕ Heute weglassen</button>`}
+          ${en.added || draft.entries.length < 2 ? '' : `<button class="icon-btn skip-btn" data-action="tr-skip-ex" data-ei="${ei}" aria-label="Heute weglassen">✕ Weglassen</button>`}
           ${!pr && trSsCandidates(ei).length ? `<button class="icon-btn ss-tr-btn" data-action="tr-ss-open" data-ei="${ei}" aria-expanded="${!!en.ssOpen}">🔗 Supersatz</button>` : ''}
           <button class="icon-btn pain-btn" data-action="pain-open" data-ei="${ei}">🩹 Zwickt</button>
           <button class="icon-btn vid-btn" data-action="vid-open-list" data-name="${esc(en.name)}">🎥 Video</button>
@@ -5944,11 +5946,38 @@ function execPlanHtml(ex, i, max) {
 }
 const setsMaxOf = ex => { const bw = data.cycle.buildWeeks; return Math.max(...Array.from({ length: bw }, (_, w) => setsForWeek(ex, w + 1, bw))); };
 
+// v409 (User-Wunsch): Einstellungen einer Übung im Plan als kompakte Kacheln mit dem aktuellen Wert; Antippen klappt die
+// Auswahl darunter auf. So passt eine Übung auch im Experten-Modus auf einen Bildschirm.
+var pexOpt = null;  // { id: Übungs-id, k: 'exec' | 'tech' | 'scheme' | 'step' }
+function pexOptsHtml(ex, opts) {
+  opts = opts.filter(Boolean);
+  if (!opts.length) return '';
+  const id = String(ex.id);
+  const open = pexOpt && pexOpt.id === id ? opts.find(o => o.k === pexOpt.k) : null;
+  return `<div class="pex-opts">${opts.map(o => `<button class="pex-opt${o.set ? ' set' : ''}${open === o ? ' open' : ''}" data-action="pex-opt"
+      data-id="${esc(id)}" data-k="${o.k}" aria-expanded="${open === o}"><small>${o.label}</small><b>${o.val}</b></button>`).join('')}</div>
+    ${open ? `<div class="pex-panel">${open.html}</div>` : ''}`;
+}
+const pexExecOpt = (ex, i, max) => ({ k: 'exec', label: 'Ausführung', set: !!ex.variant, html: execPlanHtml(ex, i, max),
+  val: `${VARIANTS[ex.variant || ''] || 'Normal'}${EXEC_HOW[ex.variant] && vSetsOf(ex) && max > 1 ? '<span class="pex-sub">bestimmte Sätze</span>' : ''}` });
+const pexTechOpt = (ex, i) => {
+  const t = ex.tech && TECHS[ex.tech.k] ? ex.tech : null;
+  return { k: 'tech', label: `Intensitätstechnik${t && techRisky(ex) ? ' ⚠️' : ''}`, set: !!t, html: techPlanHtml(ex, i),
+    val: t ? `${VARIANTS[t.k]}<span class="pex-sub">${t.at === 'all' ? 'alle Sätze' : 'letzter Satz'}</span>` : 'Keine' };
+};
+const pexSchemeOpt = (ex, i) => ({ k: 'scheme', label: 'Satzschema', set: ex.scheme === 'top', html: schemeRowHtml(ex, i),
+  val: ex.scheme === 'top' ? (topNOf(ex) === 2 ? '2 Top-Sets + Back-off' : 'Top-Set + Back-off') : 'Gerade Sätze' });
+const pexStepOpt = (ex, i) => ({ k: 'step', label: 'Steigerung', set: stepOwn(ex) != null,
+  val: `${fmtNum(stepFor(ex))} kg${stepOwn(ex) == null ? '<span class="pex-sub">auto</span>' : ''}`,
+  html: `<div class="variants plan"><span>Steigerung${stepOwn(ex) == null ? ' <small class="hint">(auto)</small>' : ''}</span>${stepOpts().map(v =>
+    `<button class="vchip ${sameStep(stepFor(ex), v) ? 'on' : ''}" data-action="set-step" data-i="${i}" data-v="${v}">${fmtNum(v)} kg</button>`).join('')}
+    </div>` });
+
 // Übung im Trainingstag eines eigenen Plans: nur Sätze × Wdh., Startgewicht und Ausführung
 function ownExerciseCard(ex, i) {
   return `<div class="card pex">
     <div class="ex-name-row">
-      ${ex.name.trim() ? `<h3 class="plan-ex-name">${esc(exDisp(ex.name))}</h3>` : `<input class="inp" type="text" data-field="ex-name" data-i="${i}" data-orig="${esc(ex.name)}"
+      ${ex.name.trim() ? `<h3 class="plan-ex-name">${exTitleHtml(exDisp(ex.name))}</h3>` : `<input class="inp" type="text" data-field="ex-name" data-i="${i}" data-orig="${esc(ex.name)}"
         autocomplete="off" autocorrect="off" spellcheck="false"
         value="${esc(exDisp(ex.name))}" placeholder="Übung eintippen, z. B. Bank…">`}
       <button class="info-btn" data-action="lib-open" data-i="${i}" aria-label="Ausführung ansehen"
@@ -6045,7 +6074,7 @@ function renderDay({ id }) {
       <div class="ex-name-row">${pr ?`<span class="ss-badge">${pr.role}</span>` : ''}
         ${!ex.name.trim() ? `<input class="inp" type="text" data-field="ex-name" data-i="${i}" data-orig="${esc(ex.name)}"
           autocomplete="off" autocorrect="off" spellcheck="false"
-          value="${esc(exDisp(ex.name))}" placeholder="Übung eintippen, z. B. Bank…">` : `<h3 class="plan-ex-name">${esc(exDisp(ex.name))}</h3>`}
+          value="${esc(exDisp(ex.name))}" placeholder="Übung eintippen, z. B. Bank…">` : `<h3 class="plan-ex-name">${exTitleHtml(exDisp(ex.name))}</h3>`}
         <button class="info-btn" data-action="lib-open" data-i="${i}" aria-label="Ausführung ansehen"
           ${libEntry(ex.name) ? '' : 'hidden'}>i</button>${planDelBtn(i)}
       </div>
@@ -6071,8 +6100,6 @@ function renderDay({ id }) {
              : stepperRow('Wdh. pro Satz', 'reps', i, ex.reps)}`}
       ${exRangeHtml(day, ex, i)}
       ${feat('tr-tank-target') ? `<p class="hint kind-hint">Ziel im Tank diese Woche: <b>${weekRirText(kindOf(ex), groupOf(ex))}</b></p>` : ''}
-      ${feat('tr-variants') ? `${execPlanHtml(ex, i, isAuto ? Math.max(...autoWeeks.map(m => m.get(ex.id) || 0)) : setsMaxOf(ex))}${ex.name.trim() ? techPlanHtml(ex, i) : ''}` : ''}
-      ${feat('tr-topset') && ex.name.trim() && !isBodyweight(ex) ? schemeRowHtml(ex, i) : ''}
       ${amrapRowHtml(ex, i)}
       ${bodyweightRow(ex, i)}
       ${isBodyweight(ex) || !feat('tr-max') ? '' : `<label class="row">
@@ -6080,10 +6107,12 @@ function renderDay({ id }) {
         <input class="inp kg ${ex.max10 == null ? 'missing' : ''}" type="text" inputmode="decimal"
           autocomplete="off" data-field="ex-max" data-i="${i}" placeholder="kg"
           value="${ex.max10 == null ? '' : fmtNum(ex.max10)}">
-      </label>
-      ${feat('tr-step') ? `<div class="variants plan"><span>Steigerung${stepOwn(ex) == null ? ' <small class="hint">(auto)</small>' : ''}</span>${stepOpts().map(v =>
-        `<button class="vchip ${sameStep(stepFor(ex), v) ? 'on' : ''}" data-action="set-step" data-i="${i}" data-v="${v}">${fmtNum(v)} kg</button>`).join('')}
-      </div>` : ''}`}
+      </label>`}
+      ${pexOptsHtml(ex, [
+        feat('tr-variants') && pexExecOpt(ex, i, isAuto ? Math.max(...autoWeeks.map(m => m.get(ex.id) || 0)) : setsMaxOf(ex)),
+        feat('tr-variants') && ex.name.trim() && pexTechOpt(ex, i),
+        feat('tr-topset') && ex.name.trim() && !isBodyweight(ex) && pexSchemeOpt(ex, i),
+        !isBodyweight(ex) && feat('tr-max') && feat('tr-step') && pexStepOpt(ex, i)])}
     </div>`;
     if (pr && pr.role === 'B') h += '</div>';
   });
@@ -6626,7 +6655,8 @@ function renderSession({ id, fresh, edit, week }) {
       <div class="stat"><span>Dauer</span><b>${s.duration ? fmtDur(s.duration) : '–'}</b></div></div>
     <button class="btn ${fresh ? 'primary' : 'outline'} share-btn" data-action="share-open" data-id="${s.id}">📤 Ergebnis teilen</button>`;
   const progNote = s.progression ? ` | ${progOffText(s.progression)}` : '';
-  let h = top + `<p class="sub">${fmtDate(s.date, true)}<br>${esc(s.dayName)}${s.light ? ' | leichtes Training in der Wettkampf-Woche (keine Steigerung)' : s.deload ? ' | Deload-Woche (keine Steigerung)' : progNote}` +
+  const cyc = s.cycleStart ? `<span>Zyklus ${cycNoOf(s)}</span>${s.light ? '' : ` | <span>${s.deload ? 'Deload-Woche' : weekLabel(s.week || 1)}</span>`}<br>` : '';  // v408: Zyklus und Woche oben
+  let h = top + `<p class="sub">${cyc}${fmtDate(s.date, true)}<br>${esc(s.dayName)}${s.light ? ' | leichtes Training in der Wettkampf-Woche (keine Steigerung)' : s.deload ? (s.cycleStart ? ' | keine Steigerung' : ' | Deload-Woche (keine Steigerung)') : progNote}` +
     (s.readiness ? `<br>Tagesform: ${readinessText(s.readiness)}` : '') + (s.timeLimit ? `<br>⏱ auf ${s.timeLimit} min gekürzt` : '') +
     (s.mob && typeof mobSessionText === 'function' && mobSessionText(s) ? `<br>🤸 Mobility: ${esc(mobSessionText(s))}` : '') + '</p>' +
     `${feat('session-edit') ? `<button class="btn outline" data-action="se-edit" data-id="${s.id}">✎ Training bearbeiten</button>` : ''}<ul class="list">`;
@@ -7025,6 +7055,23 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 410, date: '2026-11-30', items: [
+    ['Training und Plan: Die Übungsnamen sind etwas größer und heben sich deutlicher ab.'],
+    ['Training: Kommentar, Ersetzen, Weglassen, Supersatz, Zwickt und Video stehen jetzt kompakt in zwei Zeilen. Zusammen mit etwas engeren Abständen passt eine Übung damit auf einen Bildschirm.'],
+    ['Plan: Ausführung, Intensitätstechnik, Satzschema und Steigerung stehen als kleine Kacheln mit dem aktuellen Wert unter jeder Übung. Antippen klappt die Auswahl auf. So passt auch im Experten-Modus eine Übung auf einen Bildschirm.'],
+  ] },
+  { v: 409, date: '2026-11-29', items: [
+    ['Einführung: Ein neuer Schritt zeigt dir die Designs. Ob du es eher schlicht magst oder etwas Spezielleres suchst, unter Optionen und Aussehen findest du sicher etwas Passendes.'],
+  ] },
+  { v: 408, date: '2026-11-29', items: [
+    ['Trainingszusammenfassung: In der Überschrift steht jetzt der Zyklus, z. B. „Training | Zyklus 5“, darunter die Woche wie „Intro-Woche“ oder „Deload-Woche“.'],
+  ] },
+  { v: 407, date: '2026-11-29', items: [
+    ['Diagramme: Bei allen Statistiken fährst du jetzt mit dem Finger über das Diagramm und siehst laufend die Werte, wie beim Gewicht. Der zuletzt gewählte Punkt bleibt stehen. Den Zeitraum verschiebst du mit ‹ und ›.'],
+  ] },
+  { v: 406, date: '2026-11-29', items: [
+    ['Cardio: Der Crosstrainer hat ein eigenes, passendes Symbol statt des Ski-Emojis.'],
+  ] },
   { v: 405, date: '2026-11-26', items: [
     ['Optionen → Aussehen: Die Stile heißen jetzt Designs, aufgeteilt in Normal und Spezial.'],
     ['Einführung: Ein neuer Hinweis erklärt, wie du Erklärungen und Infos aufklappst und wieder schließt.'],
@@ -11348,3 +11395,10 @@ if ('serviceWorker' in navigator) {
 if (navigator.storage && navigator.storage.persist) {
   navigator.storage.persist().catch(() => {});
 }
+
+// v409: Kachel einer Übungseinstellung im Plan auf- und zuklappen (pexOptsHtml)
+actions['pex-opt'] = el => {
+  const { id, k } = el.dataset;
+  pexOpt = pexOpt && pexOpt.id === id && pexOpt.k === k ? null : { id, k };
+  render();
+};

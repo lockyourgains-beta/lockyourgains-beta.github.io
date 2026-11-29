@@ -1379,31 +1379,35 @@ function queueDraw() {
   requestAnimationFrame(() => { drawQueued = false; drawChart(); });
 }
 
+// v407 (User 2026-11-29): Finger auflegen und seitlich fahren zeigt laufend den nächsten Wert (wie beim Gewicht),
+// der Punkt bleibt danach ausgewählt; den Zeitraum verschiebst du mit ‹ und ›. Kurz antippen auf den gewählten Punkt = abwählen.
 document.addEventListener('pointerdown', e => {
-  if (!chartGeo || !e.target.closest('.chart-svg')) return;
-  chartDrag = { x: e.clientX, end: chartGeo.end, moved: false };
+  if (!chartGeo || !e.target.closest || !e.target.closest('#chart-area .chart-svg')) return;
+  const a = document.getElementById('chart-area');  // bleibt beim Neuzeichnen bestehen: Finger daran festhalten
+  try { if (a && e.pointerId != null) a.setPointerCapture(e.pointerId); } catch (err) { /* nur bei echter Berührung möglich */ }
+  chartDrag = { x: e.clientX, moved: false, prev: chartState.sel };
+  selectNearest(e.clientX, true);
 });
 
 document.addEventListener('pointermove', e => {
-  if (!chartDrag || !chartState.range) return;
-  const dx = e.clientX - chartDrag.x;
-  if (!chartDrag.moved && Math.abs(dx) < 8) return;
-  chartDrag.moved = true;
-  chartState.end = chartDrag.end - dx / chartGeo.pw * (chartGeo.x1 - chartGeo.x0);
-  queueDraw();
+  if (chartDrag) {
+    if (!chartDrag.moved && Math.abs(e.clientX - chartDrag.x) < 4) return;
+    chartDrag.moved = true;
+    selectNearest(e.clientX, true);
+  } else if (e.pointerType === 'mouse' && chartGeo && e.target.closest && e.target.closest('#chart-area .chart-svg')) selectNearest(e.clientX, true);
 });
 
-document.addEventListener('pointerup', e => {
+document.addEventListener('pointerup', () => {
   if (!chartDrag) return;
-  if (!chartDrag.moved) selectNearest(e.clientX);
+  if (!chartDrag.moved && chartDrag.prev != null && chartDrag.prev === chartState.sel) { chartState.sel = null; queueDraw(); }
   chartDrag = null;
 });
 
 document.addEventListener('pointercancel', () => { chartDrag = null; });
 
 // Nächstgelegenen Punkt zur angetippten Stelle wählen (erneut antippen = abwählen)
-function selectNearest(clientX) {
-  const svg = document.querySelector('.chart-svg');
+function selectNearest(clientX, keep = false) {
+  const svg = document.querySelector('#chart-area .chart-svg') || document.querySelector('.chart-svg');
   if (!svg || !chartGeo.vis.length) return;
   // Textgröße (v207, CSS zoom): Bildschirm-Pixel auf Diagramm-Pixel umrechnen
   const rect = svg.getBoundingClientRect(), z = rect.width / (svg.width.baseVal.value || rect.width) || 1;
@@ -1413,9 +1417,50 @@ function selectNearest(clientX) {
     const d = Math.abs(chartGeo.X(p.t) - x);
     if (d < dist) { dist = d; best = p; }
   }
+  if (!best) return;
+  if (keep) { if (chartState.sel !== best.t) { chartState.sel = best.t; queueDraw(); } return; }
   chartState.sel = chartState.sel === best.t ? null : best.t;
   drawChart();
 }
+
+/* v407: Werte abfahren bei den einfachen Diagrammen (Cardio, Tempo, Yoga, Ernährung, Wasser).
+   SVG mit data-scrub="<id der Anzeige>" (optional data-scrub-hook), Punkte .scrub-pt mit data-i, data-x (viewBox) und data-tip (HTML),
+   Elemente mit data-si="<i>" werden hervorgehoben (sel) bzw. abgeblendet (dim). Ohne Neuzeichnen, die Auswahl bleibt stehen. */
+const scrubHooks = {};
+// unsichtbare Trefferfläche je Wert (breiter als die Säule bzw. der Punkt)
+const scrubHit = (x, y, w, h, i, cx, tip) => `<rect class="scrub-pt" x="${(+x).toFixed(1)}" y="${(+y).toFixed(1)}" width="${Math.max(1, +w).toFixed(1)}" height="${(+h).toFixed(1)}" data-i="${i}" data-x="${(+cx).toFixed(1)}" data-tip="${esc(tip)}"/>`;
+const scrubOutHtml = id => `<p class="scrub-out" id="${id}"><small>Mit dem Finger über das Diagramm fahren, um die Werte zu sehen.</small></p>`;
+let scrubSvg = null;
+function scrubPick(svg, clientX) {
+  const pts = [...svg.querySelectorAll('.scrub-pt')], m = svg.getScreenCTM && svg.getScreenCTM();
+  if (!pts.length || !m) return;
+  const x = (clientX - m.e) / m.a;
+  let best = null, d = Infinity;
+  for (const p of pts) { const dd = Math.abs(+p.dataset.x - x); if (dd < d) { d = dd; best = p; } }
+  if (!best || svg.dataset.sel === best.dataset.i) return;
+  const i = best.dataset.i;
+  svg.dataset.sel = i;
+  svg.querySelectorAll('[data-si]').forEach(el => { el.classList.toggle('sel', el.dataset.si === i); el.classList.toggle('dim', el.dataset.si !== i); });
+  const ln = svg.querySelector('.scrub-line');
+  if (ln) { ln.setAttribute('x1', best.dataset.x); ln.setAttribute('x2', best.dataset.x); ln.removeAttribute('visibility'); }
+  const out = svg.dataset.scrub && document.getElementById(svg.dataset.scrub);
+  if (out) out.innerHTML = best.dataset.tip || '';
+  const hook = scrubHooks[svg.dataset.scrubHook];
+  if (hook) hook(+i, svg);
+}
+document.addEventListener('pointerdown', e => {
+  const svg = e.target.closest && e.target.closest('svg[data-scrub]');
+  if (!svg) return;
+  try { if (e.pointerId != null) svg.setPointerCapture(e.pointerId); } catch (err) { /* nur bei echter Berührung möglich */ }
+  scrubSvg = svg; scrubPick(svg, e.clientX);
+});
+document.addEventListener('pointermove', e => {
+  if (scrubSvg) { scrubPick(scrubSvg, e.clientX); return; }
+  const svg = e.pointerType === 'mouse' && e.target.closest && e.target.closest('svg[data-scrub]');
+  if (svg) scrubPick(svg, e.clientX);
+});
+document.addEventListener('pointerup', () => { scrubSvg = null; });
+document.addEventListener('pointercancel', () => { scrubSvg = null; });
 
 window.addEventListener('resize', () => { if (['charts', 'nutrition', 'exercise', 'measures'].includes(current.view)) queueDraw(); });
 

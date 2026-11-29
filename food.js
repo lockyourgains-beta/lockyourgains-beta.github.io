@@ -1878,28 +1878,28 @@ function foodBarChart(days, metric, rangeKey) {
     const v = vals[i], cx = L + slot * (i + 0.5), x0 = cx - bw / 2;
     if (v != null) {
       const yt = y(v), hgt = Math.max(rad, TOP + ph - yt);
-      svg += `<path class="fb-bar${sel === i ? ' sel' : sel != null ? ' dim' : ''}" d="M${x0},${TOP + ph} V${TOP + ph - hgt + rad} Q${x0},${TOP + ph - hgt} ${x0 + rad},${TOP + ph - hgt} H${x0 + bw - rad} Q${x0 + bw},${TOP + ph - hgt} ${x0 + bw},${TOP + ph - hgt + rad} V${TOP + ph} Z"/>`;
+      svg += `<path class="fb-bar${sel === i ? ' sel' : sel != null ? ' dim' : ''}" data-si="${i}" d="M${x0},${TOP + ph} V${TOP + ph - hgt + rad} Q${x0},${TOP + ph - hgt} ${x0 + rad},${TOP + ph - hgt} H${x0 + bw - rad} Q${x0 + bw},${TOP + ph - hgt} ${x0 + bw},${TOP + ph - hgt + rad} V${TOP + ph} Z"/>`;
     }
     const wd = new Date(d + 'T12:00:00').getDay();
     svg += `<text class="fb-day${d === T ? ' today' : ''}${n > 10 ? ' sm' : ''}" x="${cx}" y="${H - 6}" text-anchor="middle">${FOOD_WD[wd]}</text>`;
-    if (v != null) svg += `<rect class="fb-hit" x="${L + slot * i}" y="${TOP}" width="${slot}" height="${ph + B}" data-action="food-bar" data-i="${i}" data-k="${rangeKey}"/>`;
+    if (v != null) svg += scrubHit(L + slot * i, TOP, slot, ph + B, i, cx, `<small>${new Date(d + 'T12:00:00').toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'long' })}</small><b>${water ? waterTxt(v) : foodBarFmt(metric, v)}</b>`);
   });
   svg += `<line class="fb-avg" x1="${L}" x2="${L + pw}" y1="${y(avg)}" y2="${y(avg)}"/>`;
   if (water) {  // Wasser: ohne Kennzahl-Auswahl, eingebettet in die aufklappbare Karte
     const head2 = sel != null
       ? `<small>${new Date(days[sel] + 'T12:00:00').toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'long' })}</small><b>${waterTxt(vals[sel])}</b>`
       : `<small>Ø pro Tag | ${have.length} von ${days.filter(d => d <= T).length} Tagen erfasst</small><b>${waterTxt(avg)}</b>`;
-    return `<div class="fb-head">${head2}</div>
-      <svg class="fb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Wasser je Tag, Durchschnitt ${waterTxt(avg)}">${svg}</svg>`;
+    return `<div class="fb-head" id="fbh-w">${head2}</div>
+      <svg class="fb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Wasser je Tag, Durchschnitt ${waterTxt(avg)}" data-scrub="fbh-w" data-scrub-hook="food" data-k="${rangeKey}">${svg}</svg>`;
   }
   const head = sel != null
     ? `<small>${new Date(days[sel] + 'T12:00:00').toLocaleDateString(LOCALE(), { weekday: 'long', day: 'numeric', month: 'long' })}</small><b>${foodBarFmt(metric, vals[sel])}</b>`
     : `<small>Ø pro Tag | ${have.length} von ${days.filter(d => d <= T).length} Tagen erfasst</small><b>${foodBarFmt(metric, avg)}</b>`;
   return `<div class="card fbar"><div class="seg four fb-metric">${Object.entries(FOOD_BAR_METRICS).map(([k, m]) =>
       `<button class="${k === metric ? 'on' : ''}" data-action="food-bar-metric" data-k="${k}">${m.label}</button>`).join('')}</div>
-    <div class="fb-head">${head}</div>
-    <svg class="fb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${M.label} je Tag, Durchschnitt ${foodBarFmt(metric, avg)}">${svg}</svg>
-    <p class="hint nut-small"><span class="fb-key"></span> Durchschnitt der erfassten Tage. Säule antippen zeigt den Wert des Tages.</p></div>`;
+    <div class="fb-head" id="fbh-f">${head}</div>
+    <svg class="fb-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${M.label} je Tag, Durchschnitt ${foodBarFmt(metric, avg)}" data-scrub="fbh-f" data-scrub-hook="food" data-k="${rangeKey}">${svg}</svg>
+    <p class="hint nut-small"><span class="fb-key"></span> Durchschnitt der erfassten Tage. Mit dem Finger über die Säulen fahren zeigt den Wert des Tages.</p></div>`;
 }
 
 // v317: Wasser in Kalender und Woche & Monat, zum Aufklappen (Zustand gilt für beide Ansichten)
@@ -2041,3 +2041,6 @@ const foodDragEnd = () => {
 };
 document.addEventListener('touchend', foodDragEnd, { passive: true });
 document.addEventListener('touchcancel', foodDragEnd, { passive: true });
+
+// v407: Säulen abfahren – Auswahl merken, damit sie beim nächsten Zeichnen bleibt
+scrubHooks.food = (i, svg) => { foodBarSel = { key: svg.dataset.k, i }; };

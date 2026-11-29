@@ -12,7 +12,7 @@ const CARDIO_TYPES = {
   ergo: { label: 'Ergometer / Indoor-Bike', icon: '🚲', met: [4.0, 6.8, 8.8] },
   stepper: { label: 'Stepper / Treppensteiger', icon: '🪜', met: [5.0, 7.0, 9.0] },
   row: { label: 'Rudergerät', icon: '🚣', met: [4.8, 7.0, 8.5] },
-  cross: { label: 'Crosstrainer', icon: '⛷️', met: [4.5, 5.5, 7.5] },
+  cross: { label: 'Crosstrainer', icon: '<svg class="emo-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="20.4" width="20" height="1.8" rx=".9" class="emo-base"/><ellipse cx="10.4" cy="16.2" rx="5.2" ry="2.1" transform="rotate(-12 10.4 16.2)" class="emo-path"/><line x1="5.5" y1="20.4" x2="18" y2="17" class="emo-frame"/><circle cx="18.4" cy="16.6" r="3" class="emo-wheel"/><line x1="18" y1="14" x2="15.6" y2="4.2" class="emo-frame"/><line x1="14.4" y1="4.4" x2="17" y2="3.6" class="emo-frame"/><circle cx="9.3" cy="3.6" r="1.9" class="emo-body-f"/><path d="M9.4 5.6 L10.3 11.6 M9.8 7.6 L14.6 5.2 M10.3 11.6 L7.9 15.6 M10.3 11.6 L12.8 16.4" class="emo-body"/></svg>', txt: '', met: [4.5, 5.5, 7.5] },  // v406 (User 2026-11-29): eigenes Symbol, es gibt kein Crosstrainer-Emoji
   swim: { label: 'Schwimmen', icon: '🏊', met: [6.0, 8.0, 10.0] },
   hike: { label: 'Wandern', icon: '🥾', met: [4.5, 6.0, 7.5] },
   rope: { label: 'Seilspringen', icon: '🪢', met: [8.8, 11.0, 12.3] },
@@ -228,7 +228,8 @@ function cardioBars() {
   const W = 340, H = 180, L = 36, R = 6, T = 14, B = 24, pw = W - L - R, ph = H - T - B;
   const Y = v => T + (1 - v / top) * ph, bw = pw / 12;
   const fmtV = v => k === 'km' ? fmtNum(round1(v)) : deNum(Math.round(v));
-  let svg = `<svg class="chart-svg cardio-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cardio pro Woche: ${CARDIO_METRICS[k]}">`;
+  const unitTxt = v => k === 'km' ? `${fmtV(v)} km` : k === 'kcal' ? `${fmtV(v)} kcal` : `${fmtV(v)} min`;
+  let svg = `<svg class="chart-svg cardio-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cardio pro Woche: ${CARDIO_METRICS[k]}" data-scrub="cb-out">`;
   for (const t of ticks) {
     svg += `<line class="c-grid" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/>
       <text class="c-text" x="${L - 6}" y="${Y(t) + 4}" text-anchor="end">${fmtV(t)}</text>`;
@@ -236,14 +237,15 @@ function cardioBars() {
   weeks.forEach((w, i) => {
     const x = L + i * bw + bw * .18, h = Y(0) - Y(w.v);
     if (w.v) {
-      svg += `<rect class="c-bar ${i === 11 ? 'now' : ''}" x="${x}" y="${Y(w.v)}" width="${bw * .64}" height="${Math.max(1.5, h)}" rx="3"/>
+      svg += `<rect class="c-bar ${i === 11 ? 'now' : ''}" data-si="${i}" x="${x}" y="${Y(w.v)}" width="${bw * .64}" height="${Math.max(1.5, h)}" rx="3"/>
         <text class="c-val" x="${x + bw * .32}" y="${Y(w.v) - 3}" text-anchor="middle">${fmtV(w.v)}</text>`;
     }
+    svg += scrubHit(L + i * bw, T, bw, ph + B, i, x + bw * .32, `<small><span>Woche ab</span> ${fmtDate(w.from + 'T12:00:00')}</small><b>${w.v ? unitTxt(w.v) : '–'}</b>`);
     if (i % 3 === 2 || i === 11) {
       svg += `<text class="c-text" x="${x + bw * .32}" y="${H - 7}" text-anchor="middle">${i === 11 ? 'diese' : w.from.slice(8, 10) + '.' + w.from.slice(5, 7) + '.'}</text>`;
     }
   });
-  return svg + `</svg><p class="hint cardio-unit">${{ min: 'Minuten', km: 'Kilometer', kcal: 'kcal (geschätzter Mehrverbrauch)' }[k]} pro Woche, Beschriftung = Montag der Woche</p>`;
+  return scrubOutHtml('cb-out') + svg + `</svg><p class="hint cardio-unit">${{ min: 'Minuten', km: 'Kilometer', kcal: 'kcal (geschätzter Mehrverbrauch)' }[k]} pro Woche, Beschriftung = Montag der Woche</p>`;
 }
 
 function renderCardioStats() {
@@ -306,16 +308,17 @@ function cardioSpeedChart() {
   const v = list.map(cardioKmh), lo = Math.min(...v), hi = Math.max(...v), pad = Math.max((hi - lo) * 0.15, hi * 0.03);
   const y0 = lo - pad, y1 = hi + pad, W = 340, H = 170, L = 58, R = 10, T = 12, B = 24, pw = W - L - R, ph = H - T - B;
   const X = i => L + (list.length === 1 ? pw / 2 : i * pw / (list.length - 1)), Y = s => T + (1 - (s - y0) / (y1 - y0)) * ph;
-  let svg = `<svg class="chart-svg cardio-speed" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tempo-Verlauf">`;
+  let svg = `<svg class="chart-svg cardio-speed" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tempo-Verlauf" data-scrub="cs-out"><line class="scrub-line" x1="0" x2="0" y1="${T}" y2="${T + ph}" visibility="hidden"/>`;
   for (const t of [y0 + (y1 - y0) * 0.15, (y0 + y1) / 2, y1 - (y1 - y0) * 0.15]) {
     svg += `<line class="c-grid" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text class="c-text" x="${L - 6}" y="${Y(t) + 4}" text-anchor="end">${cardioSpeedTxt(k, t).replace(/ min\/.*| km\/h/, '')}</text>`;
   }
   svg += `<polyline class="c-line" fill="none" points="${list.map((c, i) => `${X(i)},${Y(v[i])}`).join(' ')}"/>`;
-  list.forEach((c, i) => { svg += `<circle class="c-dot" cx="${X(i)}" cy="${Y(v[i])}" r="3.5"/>`; });
+  list.forEach((c, i) => { svg += `<circle class="c-dot" data-si="${i}" cx="${X(i)}" cy="${Y(v[i])}" r="3.5"/>`
+    + scrubHit(X(i) - pw / Math.max(1, list.length - 1) / 2, T, pw / Math.max(1, list.length - 1), ph, i, X(i), `<small>${fmtDate(c.date + 'T12:00:00')}</small><b>${cardioSpeedTxt(k, v[i])}</b>`); });
   svg += `<text class="c-text" x="${L}" y="${H - 7}">${fmtDate(list[0].date + 'T12:00:00')}</text><text class="c-text" x="${W - R}" y="${H - 7}" text-anchor="end">${fmtDate(list[list.length - 1].date + 'T12:00:00')}</text></svg>`;
   const unit = CARDIO_SPEED[k] === 'kmh' || !CARDIO_SPEED[k] ? 'km/h' : 'min' + CARDIO_PER[CARDIO_SPEED[k]][1];
   return `<h2>Tempo-Verlauf</h2>${types.length > 1 ? `<div class="variants">${types.map(t => `<button class="vchip ${t === k ? 'on' : ''}" data-action="cardio-speed-type" data-k="${t}">${CARDIO_TYPES[t].icon} ${CARDIO_TYPES[t].label}</button>`).join('')}</div>` : ''}
-    <div class="card cardio-chart">${svg}<p class="hint cardio-unit">Tempo in ${unit}, oben = schneller, letzte ${list.length} Einheiten mit Strecke</p></div>`;
+    <div class="card cardio-chart">${scrubOutHtml('cs-out')}${svg}<p class="hint cardio-unit">Tempo in ${unit}, oben = schneller, letzte ${list.length} Einheiten mit Strecke</p></div>`;
 }
 
 views.cardio = { title: 'Cardio', tab: 'start', back: 'start', render: renderCardio };
@@ -340,7 +343,7 @@ Object.assign(actions, {
     if (i >= 0) data.cardio[i] = entry; else data.cardio.push(entry);
     saveData();
     const added = data.nutrition && data.nutrition.cardioAdd && entry.date === todayISO();
-    toast(`${CARDIO_TYPES[entry.type].icon} Eingetragen: ${entry.min} min${entry.km ? ` | ${fmtNum(entry.km)} km` : ''} | ca. ${deNum(entry.kcal)} kcal${added ? ', Tagesziel erhöht' : ''}`);
+    toast(`${(t => t.txt != null ? t.txt : t.icon)(CARDIO_TYPES[entry.type])} Eingetragen: ${entry.min} min${entry.km ? ` | ${fmtNum(entry.km)} km` : ''} | ca. ${deNum(entry.kcal)} kcal${added ? ', Tagesziel erhöht' : ''}`);
     cardioForm = cardioFormFresh();
     cardioForm.type = entry.type;
     cardioCmpId = entry.id;

@@ -1328,15 +1328,16 @@ function yogaBars() {
   if (!max) return '<p class="hint">In den letzten 12 Wochen keine Einheiten.</p>';
   const ticks = niceTicks(0, max).filter(t => t >= 0), top = ticks[ticks.length - 1];
   const W = 340, H = 180, L = 36, R = 6, T = 14, B = 24, pw = W - L - R, ph = H - T - B, Y = v => T + (1 - v / top) * ph, bw = pw / 12;
-  let svg = `<svg class="chart-svg cardio-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Yoga pro Woche: Minuten">`;
+  let svg = `<svg class="chart-svg cardio-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Yoga pro Woche: Minuten" data-scrub="yb-out">`;
   for (const t of ticks) svg += `<line class="c-grid" x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}"/><text class="c-text" x="${L - 6}" y="${Y(t) + 4}" text-anchor="end">${deNum(t)}</text>`;
   weeks.forEach((w, i) => {
     const x = L + i * bw + bw * .18;
-    if (w.v) svg += `<rect class="c-bar ${i === 11 ? 'now' : ''}" x="${x}" y="${Y(w.v)}" width="${bw * .64}" height="${Math.max(1.5, Y(0) - Y(w.v))}" rx="3"/>
+    svg += scrubHit(L + i * bw, T, bw, ph + B, i, x + bw * .32, `<small><span>Woche ab</span> ${fmtDate(w.from + 'T12:00:00')}</small><b>${w.v ? `${deNum(w.v)} min` : '–'}</b>`);
+    if (w.v) svg += `<rect class="c-bar ${i === 11 ? 'now' : ''}" data-si="${i}" x="${x}" y="${Y(w.v)}" width="${bw * .64}" height="${Math.max(1.5, Y(0) - Y(w.v))}" rx="3"/>
       <text class="c-val" x="${x + bw * .32}" y="${Y(w.v) - 3}" text-anchor="middle">${deNum(w.v)}</text>`;
     if (i % 3 === 2 || i === 11) svg += `<text class="c-text" x="${x + bw * .32}" y="${H - 7}" text-anchor="middle">${i === 11 ? 'diese' : w.from.slice(8, 10) + '.' + w.from.slice(5, 7) + '.'}</text>`;
   });
-  return svg + '</svg><p class="hint cardio-unit">Minuten pro Woche, Beschriftung = Montag der Woche</p>';
+  return scrubOutHtml('yb-out') + svg + '</svg><p class="hint cardio-unit">Minuten pro Woche, Beschriftung = Montag der Woche</p>';
 }
 function renderYogaStats() {
   const all = data.yoga, today = todayISO();

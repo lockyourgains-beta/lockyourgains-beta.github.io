@@ -27,6 +27,8 @@ const TOURS = {
       text: 'Viele Stellen haben eine Erklärung oder zusätzliche Infos. Tipp auf „? Erklärung“ oder auf eine Zeile mit „ⓘ“ bzw. ▸, dann klappt sie auf. Zum Schließen tippst du auf „▴ Erklärung ausblenden“ oder noch einmal auf dieselbe Zeile.' },
     { id: 'start-tabs', sel: '#tabs', title: 'Die Bereiche der App',
       text: 'Unten wechselst du zwischen Training, Plan, Verlauf (mit Diagrammen, Statistik und Erfolgen), Ernährung und Optionen (z. B. Sicherung, Aussehen und Modus).' },
+    { id: 'start-design', sel: '#tabs [data-tab="data"]|#tabs', title: 'Dein Design',
+      text: 'Egal ob du es eher schlicht magst oder etwas Spezielleres suchst, hier findest du sicher etwas Passendes für dich. Unter Optionen und Aussehen gibt es normale Designs wie Standard, Schlicht oder Logbuch mit eigener Farbwelt und Hell oder Dunkel, dazu Spezial-Designs wie Golden Era, Dojo, Raumfahrt oder Wikinger. Probier einfach ein paar aus.' },
   ],
   training: [
     { id: 'tr-where', sel: '#tr-head .trh-where', title: 'Dein Fortschritt',
@@ -217,7 +219,7 @@ const TOURS = {
     { id: 'opt-tour', sel: '[data-action="tour-reset"]', title: 'Einführungen',
       text: 'Hier lässt du dir alle Einführungen noch einmal zeigen.' },
     { id: 'opt-look', sel: '.color-grid', title: 'Aussehen',
-      text: 'Farbwelt und Hell/Dunkel nach deinem Geschmack.' },
+      text: 'Wähle dein Design: normale Designs mit eigener Farbwelt und Hell oder Dunkel oder Spezial-Designs mit festem Stil. Ob schlicht oder ausgefallen, probier ruhig ein paar aus.' },
     { id: 'tr-swipe', sel: '.tr-viewmode', title: 'Untereinander oder wischen',
       text: 'So siehst du die Übungen im Training: alle untereinander zum Scrollen oder eine Übung pro Bildschirm, dann wischst du nach links zur nächsten Übung und nach rechts zur vorigen. Probier aus, was dir lieber ist.' },
     { id: 'opt-export', sel: '[data-action="export"]', title: 'Sicherung',

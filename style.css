@@ -5036,3 +5036,68 @@ html[data-look="viking"][data-theme] :is(.ex-card.tint-0, .ex-card.tint-1, .ex-c
 
 /* v405: Überschrift Designs */
 .look-h { margin: 16px 0 2px; font-size: 18px; }
+
+/* v406: eigenes Crosstrainer-Symbol (statt Emoji), feste Farben wie bei Emojis */
+.emo-svg { display: inline-block; width: 1.5em; height: 1.5em; vertical-align: -0.35em; overflow: visible; }
+.emo-svg .emo-base { fill: #6b7280; }
+.emo-svg .emo-frame { stroke: #4b5563; stroke-width: 1.7; stroke-linecap: round; fill: none; }
+.emo-svg .emo-wheel { fill: #9ca3af; stroke: #4b5563; stroke-width: 1.4; }
+.emo-svg .emo-path { fill: none; stroke: #38bdf8; stroke-width: 1.3; stroke-dasharray: 2 1.6; }
+.emo-svg .emo-body { stroke: #f97316; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.emo-svg .emo-body-f { fill: #f5b971; }
+
+/* v407: Werte abfahren */
+svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.scrub-pt { fill: transparent; }
+.scrub-out { margin: 0 0 4px; min-height: 2.6em; display: flex; flex-direction: column; }
+.scrub-out small { color: var(--muted); }
+.scrub-out b { font-size: 17px; }
+.c-bar.dim { opacity: .35; }
+.c-bar.sel { opacity: 1; }
+.c-dot.sel { r: 6; }
+.scrub-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.fb-bar.dim { opacity: .35; }
+
+/* v409 (User-Wunsch): Übungsnamen in Training und Plan etwas größer und kontrastreicher; eine Übung passt auf einen Bildschirm */
+.ex-card .ex-head .ex-nm { font-size: 1.1em; }
+.ex-card .ex-head .ex-nm .ex-paren { font-size: .72em; }
+:root:not([data-look]) .ex-card .ex-head h2, [data-look="plain"] .ex-card .ex-head h2 { color: color-mix(in srgb, var(--accent-text) 62%, var(--text)); font-weight: 800; }
+.pex .plan-ex-name { font-size: 24px; font-weight: 800; }
+:root:not([data-look]) .pex .plan-ex-name, [data-look="plain"] .pex .plan-ex-name { color: color-mix(in srgb, var(--accent-text) 30%, var(--text)); }
+.exfig-mini { width: 64px; }
+/* Training: Werkzeuge in zwei kompakten Zeilen */
+.ex-card .ex-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-card .ex-tools .icon-btn { flex: 1 1 auto; min-width: 0; width: auto; height: 34px; min-height: 34px; padding: 0 7px;
+  font-size: 13px; justify-content: center; }
+.ex-card .ex-head { padding-bottom: 8px; margin-bottom: 10px; }
+.ex-card .compare { padding: 6px 10px; font-size: 13.5px; line-height: 1.3; }
+.ex-card .compare > b { font-size: 13px; }
+.ex-card .last-sets td, .ex-card .last-sets th { padding: 1px 6px 1px 0; }
+.ex-card .setgrid input, .ex-card .setgrid .setno { min-height: 46px; }
+.swipe-next { overflow: hidden; min-height: 46px; padding: 8px 14px; font-size: 16.5px; white-space: nowrap; text-overflow: ellipsis; }
+.swipe-nav .icon-btn { width: 44px; height: 44px; font-size: 26px; }
+/* Plan: Einstellungen als Kacheln, Auswahl klappt darunter auf */
+.pex-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.pex-opt { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; min-height: 46px; padding: 5px 10px;
+  border: 1px solid transparent; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pex-opt small { font-size: 11.5px; font-weight: 650; color: var(--muted); }
+.pex-opt b { font-size: 14px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.pex-opt b::after { content: ' ▾'; font-size: 11px; color: var(--muted); }
+.pex-opt.open b::after { content: ' ▴'; }
+.pex-opt .pex-sub { font-weight: 600; color: var(--muted); }
+.pex-opt .pex-sub::before { content: ', '; }
+.pex-opt.set { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.pex-opt.open { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--fill)); }
+.pex-panel { margin-top: 4px; padding: 0 2px 2px; }
+.pex-panel > .variants.plan:first-child > span:first-child { display: none; }
+.pex-panel > .variants.plan:first-child { margin-top: 6px; }
+.ex-card { padding-top: 12px; }
+.ex-card .ex-head h2 { line-height: 1.12; }
+.ex-card .compare { font-size: 13px; line-height: 1.25; }
+.ex-card .compare > b { font-size: 12.5px; line-height: 1.3; }
+.ex-card .last-sets { font-size: 14px; }
+/* Wischen: „Übung x von n“ steht schon im Kopf, hier nur Pfeile und Punkte in einer Zeile */
+.swipe-nav { margin: 0 0 4px; }
+.swipe-nav > div > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.swipe-nav .swipe-dots { margin-top: 0; }
+.pex .plan-ex-name .ex-paren { font-size: .72em; }
