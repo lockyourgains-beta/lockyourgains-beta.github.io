@@ -1145,14 +1145,14 @@ function avgTankText(en) {
 }
 
 // Bezug ist immer der letzte erledigte Satz derselben Ausführungsvariante.
-function recalcSets(ei) {
+function recalcSets(ei, typing = false) {  // v420: typing = beim Eintippen, Hinweis über den Feldern erst danach (trLayoutSoon)
   const en = draft.entries[ei];
   const t = en.target;
   markSets(ei);  // v200: Satz-Farben und Fortschritt oben sofort mitziehen
   if (!t) return;
   const avgEl = $view.querySelector(`[data-avg="${ei}"]`);
   if (avgEl) avgEl.innerHTML = avgTankText(en);
-  const bwEl = $view.querySelector(`[data-bwhint="${ei}"]`);
+  const bwEl = !typing && $view.querySelector(`[data-bwhint="${ei}"]`);
   if (bwEl) { const html = bwHint(en); bwEl.innerHTML = html; bwEl.hidden = !html; }
   updateNextHints(ei);
   if (en.holdSec) { holdDiffSync(ei); return; }  // Halteübung (v236): nur über/unter anzeigen, nichts neu planen
@@ -3467,7 +3467,8 @@ function trMenuHtml() {
   const items = [];
   if (!draft.reorder) items.push(['reorder-toggle', '⇅ Reihenfolge ändern']);
   // v411: „Alle Übungen auf-/zuklappen“ entfernt, seit v389 gibt es keine aufklappbaren Details mehr (detOpen immer false)
-  if (!trSwipeOn()) items.push(['trm-fold-all', draft.entries.some(en => !en.fold) ? '▴ Alle Übungen einklappen' : '▾ Alle Übungen aufklappen']);  // v417
+  if (!trSwipeOn()) items.push(['trm-fold-all', draft.entries.some(en => !en.fold) ? '▴ Alle Übungen einklappen' : '▾ Alle Übungen aufklappen'],  // v417
+    ['trm-fold-def', trFoldDef() ? '⚙️ Künftig aufgeklappt starten' : '⚙️ Künftig eingeklappt starten']);  // v418: Voreinstellung
   items.push(['trm-swipe', trSwipeOn() ? '↕ Alle Übungen untereinander' : '↔ Eine Übung je Bildschirm (wischen)']);  // v244
   if (!draft.own) items.push(['trm-entry-help', 'ℹ️ So trägst du dein Training ein']);
   if (prefatToday()) items.push(['trm-prefat', '💤 Vorermüdung: So rechnet die App']);
@@ -5184,14 +5185,16 @@ function renderTraining() {
     if (!swipe && en.fold) {
       const done = en.sets.length && en.sets.every(isDone);
       h += `<section class="card ex-card ex-folded tint-${ei % 4}${pr ? ' ss-card' : ''}" data-ei="${ei}">
-        <button class="ex-fold-row" data-action="ex-fold" data-ei="${ei}" aria-expanded="false" aria-label="${esc(en.name)}: aufklappen">${pr ? `<span class="ss-badge">${pr.role}</span>` : ''}<span class="ex-fold-name">${exNmHtml(en.name)}</span>${done ? '<span class="ex-fold-ok" aria-label="erledigt">✓</span>' : ''}<span class="ex-fold-chev" aria-hidden="true">▾</span></button></section>`;
+        <button class="ex-fold-row" data-action="ex-fold" data-ei="${ei}" aria-expanded="false" aria-label="${esc(en.name)}: aufklappen">${pr ? `<span class="ss-badge">${pr.role}</span>` : ''}<span class="ex-fold-name">${exNmHtml(en.name)}</span>${en.care ? '<span class="ex-fold-care" title="Heute schonend">🩹</span>' : ''}${done ? '<span class="ex-fold-ok" aria-label="erledigt">✓</span>' : ''}<span class="ex-fold-chev" aria-hidden="true">▾</span></button></section>`;
       if (pr && pr.role === 'B') h += '</div>';
       return;
     }
     const xfMini = exFigHtml(en.name), mini = xfMini ? `<span class="exfig-mini" aria-hidden="true">${xfMini}</span>` : '';  // v393
     h += `<section class="card ex-card tint-${ei % 4}${pr ? ' ss-card' : ''}${swipe && ei === cur && draft.slide ? ` slide-${draft.slide}` : ''}" data-ei="${ei}"${vis(ei) ? '' : ' hidden'}>
       <div class="ex-head">
-        <h2>${pr ? `<span class="ss-badge" aria-label="Übung ${pr.role} im Supersatz">${pr.role}</span>` : ''}${libEntry(en.name) ? `<button class="lib-link" data-action="lib-open" data-name="${esc(en.name)}"
+        <h2>${pr ? `<span class="ss-badge" aria-label="Übung ${pr.role} im Supersatz">${pr.role}</span>` : ''}${!swipe ? (nm => `<span class="lib-link ex-name-fold" role="button" tabindex="0" data-action="ex-fold" data-ei="${ei}" aria-expanded="true">${mini ? `${mini}<span class="exfig-ttl">${nm}</span>` : nm}</span>`)(  // v419: Name antippen = einklappen, „i“ = Ausführung
+          `${exNmHtml(en.name)}${libEntry(en.name) ? ` <button class="info-dot" data-action="lib-open" data-name="${esc(en.name)}" aria-label="Ausführung ansehen">i</button>` : ''}`)
+          : libEntry(en.name) ? `<button class="lib-link" data-action="lib-open" data-name="${esc(en.name)}"
           aria-label="Ausführung ansehen">${mini ? `${mini}<span class="exfig-ttl">${exNmHtml(en.name)} <span class="info-dot">i</span></span>` : `${exNmHtml(en.name)} <span class="info-dot">i</span>`}</button>` : mini ? `<span class="exfig-row">${mini}<span class="exfig-ttl">${exNmHtml(en.name)}</span></span>` : exNmHtml(en.name)}</h2>
         <button class="det-btn ord-btn" data-action="reorder-toggle" data-ei="${ei}" aria-label="Reihenfolge ändern">⇅</button>
         ${swipe ? '' : `<button class="det-btn fold-btn" data-action="ex-fold" data-ei="${ei}" aria-expanded="true" aria-label="Übung einklappen">▴</button>`}
@@ -7167,6 +7170,19 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 421, date: '2026-11-30', items: [
+    ['Plan-Assistent übersichtlicher: Den kleinen Erklärtext einer Auswahl siehst du jetzt nur bei der Option, die du angetippt hast. Bei den Vorlagen bleibt die Bewertung, wie oft jeder Muskel pro Woche drankommt, immer sichtbar.'],
+  ] },
+  { v: 420, date: '2026-11-30', items: [
+    ['Training: Beim Ändern von Gewicht oder Wiederholungen springt die Seite nicht mehr hin und her. Aufwärmen, Scheiben je Seite und Hinweise passen sich erst an, wenn du fertig getippt hast, und das Feld bleibt an seiner Stelle.'],
+    ['Eingeklappte Übungen, die heute schonend laufen, zeigen ein 🩹 neben dem Namen.'],
+  ] },
+  { v: 419, date: '2026-11-30', items: [
+    ['Training: Ein Tipp auf den Namen einer Übung klappt sie ein und wieder auf. Die Ausführung öffnest du über das kleine „i“ daneben.'],
+  ] },
+  { v: 418, date: '2026-11-30', items: [
+    ['Training: Die Übungen starten jetzt eingeklappt. Ob sie künftig auf- oder eingeklappt starten, stellst du auch direkt im Menü ⋯ des Trainings um.'],
+  ] },
   { v: 417, date: '2026-11-30', items: [
     ['Training: Übungen lassen sich einklappen, dann steht nur noch der Name da. Antippen klappt sie wieder auf, ▴ klappt sie ein. Im Menü ⋯ klappst du alle auf einmal ein oder auf.'],
     ['Optionen: Unter „Übungen zu Beginn des Trainings“ legst du fest, ob alle Übungen aufgeklappt oder eingeklappt starten.'],
@@ -8180,7 +8196,7 @@ function startDay(id, readiness = { sleptWell: true, stress: false }) {
     refreshPrefat();
     if (tl.once) { delete data.timeLimit; saveData(); }
   }
-  if (data.profile && data.profile.trFold) draft.entries.forEach(en => { en.fold = true; });  // v417: Voreinstellung eingeklappt
+  if (trFoldDef()) draft.entries.forEach(en => { en.fold = true; });  // v417: Voreinstellung eingeklappt (v418: Grundeinstellung)
   const care = careFind(draft.entries);  // v413: „Zwickt“ beim letzten Training dieser Muskelgruppe → nachfragen
   if (care.length) draft.care = care;
   saveDraft();
@@ -10369,15 +10385,13 @@ const fields = {
     const s = draft.entries[el.dataset.ei].sets[el.dataset.si];
     if (s.refW === undefined) s.refW = s.weight;  // Wert vor dem Eintippen: Maßstab für die Tippfehler-Frage
     s.weight = el.value;
-    // Aufwärmen richtet sich nach dem ersten Arbeitssatz
-    const en = draft.entries[el.dataset.ei];
-    const warm = +el.dataset.si === 0 && $view.querySelector(`[data-warm="${el.dataset.ei}"]`);
-    if (warm) { syncWarmup(en); warm.outerHTML = warmupBlock(en, +el.dataset.ei); }
     s.manualWeight = true;  // selbst gewähltes Gewicht -> nur noch Wdh. anpassen
     s.touched = true;
-    recalcSets(+el.dataset.ei);
+    recalcSets(+el.dataset.ei, true);
     techSubSync(+el.dataset.ei);  // Reduktions-Gewichte folgen dem Hauptsatz (v211)
-    platesSync(+el.dataset.ei);
+    // v420 (Fehler, User 2026-11-30): Aufwärmen (folgt dem ersten Arbeitssatz), Scheiben und Gewichtshinweis erst nach dem
+    // Tippen anpassen – sonst sprang die Seite bei Zwischenständen wie „“ oder „8“ hin und her
+    trLayoutSoon(+el.dataset.ei);
     saveDraft();
   },
   'tr-reps': el => {
@@ -10388,8 +10402,8 @@ const fields = {
     s.auto = false;  // selbst geändert -> nicht mehr automatisch überschreiben
     s.touched = true;
     if (!was && isDone(s)) restStart(+el.dataset.ei, +el.dataset.si);  // Satz gerade erledigt -> Pause (v202)
-    recalcSets(+el.dataset.ei);
-    platesSync(+el.dataset.ei);
+    recalcSets(+el.dataset.ei, true);
+    trLayoutSoon(+el.dataset.ei);  // v420
     saveDraft();
   },
   // Aufwärmsätze: selbst geändert -> folgt nicht mehr automatisch dem Arbeitssatz, wird gemerkt
@@ -10461,6 +10475,8 @@ document.addEventListener('click', e => {
 // Training: eine Übung je Bildschirm, nach links wischen = nächste, nach rechts = vorige (zusätzlich zu Pfeilen und Punkten).
 // Kalender (Verlauf, Cardio): nach links wischen = nächster Monat.
 const trSwipeOn = () => !!(data.profile && data.profile.swipe);
+// v418 (User 2026-11-30): Übungen starten standardmäßig eingeklappt (profile.trFold === false: aufgeklappt)
+const trFoldDef = () => !(data.profile && data.profile.trFold === false);
 const trCur = () => Math.min(Math.max(0, draft.cur || 0), Math.max(0, draft.entries.length - 1));
 // Supersatz (v210): beide Übungen stehen auf einem Bildschirm – das Paar zählt beim Weiterwischen als eine Station
 function trGo(d, abs = null) {
@@ -10565,6 +10581,11 @@ function swipeView(dir, click) {
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-field]');
   if (!el || !fields[el.dataset.field]) return;
+  // v420: Felder im Training bleiben beim Tippen an ihrer Stelle, auch wenn sich darüber etwas ändert
+  if (el.closest('.ex-card')) { keepPos(el, () => fieldInput(el)); return; }
+  fieldInput(el);
+});
+function fieldInput(el) {
   // v303: Einheit lb – der Handler bekommt den Wert in kg (intern immer kg), danach steht im Feld wieder das Getippte
   const lenIn = typeof unitLb === 'function' && unitLb() && isLengthInput(el);  // Größe/Maße in Zoll → cm
   const grIn = typeof unitLb === 'function' && unitLb() && isGramInput(el);    // Lebensmittel in oz → g
@@ -10575,7 +10596,36 @@ document.addEventListener('input', e => {
     return;
   }
   fields[el.dataset.field](el);
-});
+}
+// v420: fn ausführen und dabei das Feld el an seiner Stelle auf dem Bildschirm halten (Änderungen darüber ausgleichen)
+function keepPos(el, fn) {
+  const top = el && el.isConnected ? el.getBoundingClientRect().top : null;
+  fn();
+  // neue Teile sofort fertig machen (Trennstriche, Übersetzung macht sonst der Beobachter in i18n.js erst danach), dann messen
+  if (typeof i18nObs !== 'undefined' && i18nObs) i18nMuts(i18nObs.takeRecords());
+  if (top == null || !el.isConnected) return;
+  const d = el.getBoundingClientRect().top - top;
+  if (Math.abs(d) > 1) window.scrollBy(0, d);
+}
+// v420: Teile über den Satzfeldern (Aufwärmen nach dem 1. Satz, Scheiben je Seite, Hinweis zum Gewicht) erst kurz nach dem
+// Tippen anpassen; now = sofort (Feld verlassen). Das Feld mit dem Fokus bleibt dabei stehen.
+const trLayoutT = {};
+function trLayoutSoon(ei, now = false) {
+  clearTimeout(trLayoutT[ei]);
+  const run = () => {
+    const en = draft && draft.entries[ei];
+    if (!en || current.view !== 'training') return;
+    const a = document.activeElement, anchor = a && $view.contains(a) && a.matches('input, textarea') ? a : null;
+    keepPos(anchor, () => {
+      const warm = $view.querySelector(`[data-warm="${ei}"]`);
+      if (warm && !(anchor && warm.contains(anchor))) { syncWarmup(en); warm.outerHTML = warmupBlock(en, ei); }
+      platesSync(ei);
+      const bwEl = $view.querySelector(`[data-bwhint="${ei}"]`);
+      if (bwEl) { const html = bwHint(en); bwEl.innerHTML = html; bwEl.hidden = !html; }
+    });
+  };
+  if (now) run(); else trLayoutT[ei] = setTimeout(run, 800);
+}
 
 document.addEventListener('change', e => {
   if (e.target.dataset && e.target.dataset.field === 'ex-name') { exNameCommit(e.target); return; }  // v219
@@ -10587,7 +10637,10 @@ document.addEventListener('change', e => {
   if (e.target.dataset && e.target.dataset.field === 'tr-max') { applyTrainingMax(e.target); return; }
   if (e.target.dataset && (e.target.dataset.field === 'tr-weight' || e.target.dataset.field === 'tr-reps') && draft) {
     const { ei, si } = e.target.dataset, box = $view.querySelector(`[data-typo="${ei}-${si}"]`);
-    if (box) box.innerHTML = typoHtml(draft.entries[ei], ei, si);
+    keepPos(e.target, () => {
+      trLayoutSoon(+ei, true);  // v420: Aufwärmen, Scheiben, Hinweis jetzt nachziehen
+      if (box) box.innerHTML = typoHtml(draft.entries[ei], ei, si);
+    });
     return;
   }
   if (e.target.id === 'import-file' && e.target.files[0]) {
@@ -10826,10 +10879,10 @@ function appearanceCard() {
       <p class="hint explain">„Untereinander“: alle Übungen auf einer Seite zum Scrollen. „Wischen“: eine Übung je Bildschirm, nach links wischen
         für die nächste Übung, nach rechts für die vorige.</p>
       <p class="lbl">Übungen zu Beginn des Trainings</p>
-      <div class="seg two tr-foldmode"><button class="${p.trFold ? '' : 'on'}" data-action="tr-fold-def" data-v="0">▾ Aufgeklappt</button>
-        <button class="${p.trFold ? 'on' : ''}" data-action="tr-fold-def" data-v="1">▴ Eingeklappt</button></div>
+      <div class="seg two tr-foldmode"><button class="${trFoldDef() ? '' : 'on'}" data-action="tr-fold-def" data-v="0">▾ Aufgeklappt</button>
+        <button class="${trFoldDef() ? 'on' : ''}" data-action="tr-fold-def" data-v="1">▴ Eingeklappt</button></div>
       <p class="hint explain">Eingeklappt steht von jeder Übung nur der Name da, Antippen klappt sie auf. Mit ▴ klappst du sie wieder ein,
-        im Menü ⋯ des Trainings alle auf einmal. Gilt für die Ansicht „Untereinander“, ab dem nächsten Training.</p>
+        im Menü ⋯ des Trainings alle auf einmal. Dort lässt sich auch diese Voreinstellung ändern. Gilt für die Ansicht „Untereinander“, ab dem nächsten Training.</p>
     </div>`;
 }
 
@@ -11581,7 +11634,7 @@ actions['care-fb'] = el => {
   toast(v === 'more' ? '🩺 Werden die Beschwerden stärker, sprich am besten mit deiner Ärztin oder deinem Arzt.' : 'Danke, steht in deinem Beschwerde-Tagebuch');
 };
 
-// v417: Übungen im Training ein- und aufklappen, alle auf einmal (Menü ⋯), Voreinstellung (Optionen)
+// v417: Übungen im Training ein- und aufklappen, alle auf einmal (Menü ⋯), Voreinstellung (Optionen; v418 auch Menü ⋯)
 actions['ex-fold'] = el => {
   const en = draft && draft.entries[+el.dataset.ei];
   if (!en) return;
@@ -11598,4 +11651,11 @@ actions['tr-fold-def'] = el => {
   data.profile = data.profile || {};
   data.profile.trFold = el.dataset.v === '1';
   saveData(); render();
+};
+actions['trm-fold-def'] = () => {
+  data.profile = data.profile || {};
+  data.profile.trFold = !trFoldDef();
+  trMenuOpen = false;
+  saveData(); syncTrHead();
+  toast(data.profile.trFold ? 'Ab dem nächsten Training starten die Übungen eingeklappt' : 'Ab dem nächsten Training starten die Übungen aufgeklappt');
 };

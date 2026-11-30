@@ -1254,8 +1254,9 @@ function renderWizSplit() {
       statt Pläne, bei denen jede Muskelgruppe nur einen eigenen Tag hat. Solche Vorlagen stehen oben.`,
     simpleOnly + list.map(s => `<button class="split-opt cat ${wiz.split === s.id ? 'on' : ''}" data-action="wiz-split" data-id="${s.id}">
       <span class="cat-icon">${catOf(s).icon || '📋'}</span><b>${s.label}</b>
-      <small>${s.tag} | ${s.days.map(d => d[0]).join(' | ')}${s.note ? `<br>${s.note}` : ''}<br>${freqLine(s)}${(thin => thin.length
-        ? `<br><span class="freq-bad">⚠️ Mit deiner Ausrüstung wäre ${thin.map(x => `„${x}“`).join(', ')} sehr kurz, besser Ganzkörper oder Ober-/Unterkörper</span>` : '')(wizHome() ? homeThinDays(s) : [])}</small>
+      <span class="opt-keep">${freqLine(s)}${(thin => thin.length  // v421: Bewertung und Warnung immer sichtbar, Details nur bei der gewählten Vorlage
+        ? `<br><span class="freq-bad">⚠️ Mit deiner Ausrüstung wäre ${thin.map(x => `„${x}“`).join(', ')} sehr kurz, besser Ganzkörper oder Ober-/Unterkörper</span>` : '')(wizHome() ? homeThinDays(s) : [])}</span>
+      <small>${s.tag} | ${s.days.map(d => d[0]).join(' | ')}${s.note ? `<br>${s.note}` : ''}</small>
     </button>`).join('') +
     (feat('wiz-custom') ? `<button class="split-opt cat ${wiz.cat === 'custom' ? 'on' : ''}" data-action="wiz-custom">
       <span class="cat-icon">🛠️</span><b>Eigene Aufteilung</b><small>Trainingstage selbst zusammenstellen</small></button>` : ''), wizGo(!!(wiz.split || wiz.cat === 'custom')));

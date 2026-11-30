@@ -5128,3 +5128,19 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 .ex-fold-ok { flex: none; font-weight: 800; color: var(--success); }
 .ex-fold-chev { flex: none; font-size: 14px; color: var(--muted); }
 .det-btn.fold-btn { padding: 0 11px; font-size: 15px; }
+/* v419: Name der Übung klappt ein, das „i“ daneben öffnet die Ausführung */
+.ex-name-fold { cursor: pointer; }
+.ex-name-fold .info-dot { padding: 0; border: 0; font-family: inherit; cursor: pointer; }
+.ex-fold-care { flex: none; font-size: 16px; }
+
+/* v421 (User-Wunsch, zum Testen): Plan-Assistent übersichtlicher – der kleine Erklärtext einer Option erscheint nur bei der
+   gewählten Option (Vorlagen: Bewertung und Warnung bleiben immer sichtbar, .opt-keep) */
+.wiz-q .split-opt:not(.on) > small { display: none; }
+.wiz-q .split-opt.on > small { animation: optIn .18s ease-out; }
+@keyframes optIn { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .wiz-q .split-opt.on > small { animation: none; } }
+.split-opt .opt-keep { display: block; font-size: 14px; }
+.split-opt .opt-keep .freq-ok { color: var(--success); font-weight: 650; }
+.split-opt .opt-keep .freq-bad { color: var(--warn-text); font-weight: 650; }
+.split-opt .opt-keep .freq-mid { color: var(--accent-text); font-weight: 650; }
+.split-opt.on .opt-keep .freq-ok, .split-opt.on .opt-keep .freq-bad, .split-opt.on .opt-keep .freq-mid { color: inherit; }

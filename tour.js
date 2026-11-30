@@ -39,9 +39,9 @@ const TOURS = {
       text: () => 'Hier änderst du die Reihenfolge der Übungen für heute, z. B. wenn ein Gerät besetzt ist. Außerdem findest du hier die Erklärung zum Eintragen'
         + (feat('tr-prefat') ? ', zur Vorermüdung' : '') + ' und wie lange das Training letztes Mal gedauert hat.' },
     { id: 'tr-fold', sel: '.fold-btn|.ex-fold-row', title: 'Einklappen',
-      text: 'Mit ▴ klappst du eine Übung ein, dann steht nur noch ihr Name da. Antippen klappt sie wieder auf. Im Menü ⋯ geht das für alle Übungen auf einmal.' },
+      text: 'Tipp auf den Namen einer Übung oder auf ▴, dann klappt sie ein und es steht nur noch ihr Name da. Noch einmal antippen klappt sie wieder auf. Im Menü ⋯ geht das für alle Übungen auf einmal.' },
     { id: 'tr-info', sel: 'section.card h2 .info-dot|section.card .info-btn', title: 'Übung ansehen',
-      text: 'Tipp auf den Namen mit dem „i“: Dann siehst du die Übung als Figur mit Anleitung.' },
+      text: () => trSwipeOn() ? 'Tipp auf den Namen mit dem „i“: Dann siehst du die Übung als Figur mit Anleitung.' : 'Tipp auf das kleine „i“ neben dem Namen: Dann siehst du die Übung als Figur mit Anleitung.' },
     { id: 'tr-details', sel: 'section.card .det-btn', title: 'Anpassen',
       text: () => {
         const a = [feat('tr-max') ? 'Max. bei 10 Wdh.' : '', feat('tr-step') ? 'Steigerung' : '', feat('tr-variants') ? 'Ausführung' : ''].filter(Boolean);
