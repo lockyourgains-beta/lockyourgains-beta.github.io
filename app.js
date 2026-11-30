@@ -3515,8 +3515,23 @@ function ssSyncNow() {
   });
 }
 // Kopf des Paars im Training
+// v425: Vergleich mit früheren Trainings im Training einklappbar; die letzte Wahl gilt für alle Übungen (profile.cmpOpen, Standard zu)
+const cmpFold = (title, inner) => `<details class="cmp-fold"${data.profile && data.profile.cmpOpen ? ' open' : ''}><summary>${title}</summary>${inner}</details>`;
+let cmpSync = false;
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (cmpSync || !d || !d.classList || !d.classList.contains('cmp-fold') || !summaryTap || Date.now() - summaryTap.t > 1500 || !d.contains(summaryTap.s)) return;
+  data.profile = data.profile || {};
+  data.profile.cmpOpen = d.open;
+  saveData();
+  cmpSync = true;  // alle anderen Kästen gleich schalten (ohne erneutes Auslösen)
+  document.querySelectorAll('details.cmp-fold').forEach(x => { if (x !== d && x.open !== d.open) x.open = d.open; });
+  setTimeout(() => { cmpSync = false; }, 0);
+}, true);
 function ssHeadHtml(p, first = true) {
+  const both = draft.entries[p.i].fold && draft.entries[p.j].fold;
   return `<div class="ss-head"><span class="ss-title">🔗 Supersatz<small data-ss-round="${p.i}">${ssRoundText(p)}</small></span>
+      ${trSwipeOn() ? '' : `<button class="det-btn fold-btn ss-fold" data-action="ss-fold" data-ei="${p.i}" aria-label="${both ? 'Beide Übungen aufklappen' : 'Beide Übungen einklappen'}">${both ? '▾ beide' : '▴ beide'}</button>`}
       ${String(draft.entries[p.i].ss || '').startsWith('tr') ? `<button class="btn small outline" data-action="tr-ss-unpair" data-ei="${p.i}">Lösen</button>`
         : `<button class="btn small outline" data-action="ss-solo" data-ei="${p.i}">Heute einzeln</button>`}</div>` + (first
     ? `<p class="hint explain ss-how">Immer im Wechsel: Satz A, ${ssRestText(p.rest)} Pause, Satz B, ${ssRestText(p.rest)} Pause, dann wieder A.
@@ -5323,10 +5338,10 @@ function renderTraining() {
       if (en.prevWeek) cols.push({ label: `Vorwoche<small>${weekLabel(en.prevWeek.week)} | ${fmtDate(en.prevWeek.date)}</small>`, sets: en.prevWeek.rawSets || en.prevWeek.sets });
       if (en.rule === 'lastcap' && en.lastRef) cols.push({ label: `Letztes Training<small>${weekLabel(en.lastRef.week)} | ${fmtDate(en.lastRef.date)}</small>`, sets: en.lastRef.rawSets || en.lastRef.sets });  // v373
       const conv = [en.compare, en.prevWeek].some(x => x && x.rawSets);
-      h += `<div class="compare">${setRows(cols, true, en.name)}<b>${rule}</b>${conv && feat('tr-prefat') ? '<br><small>Damals stand die Übung an anderer Stelle im Training. Die App hat die Werte auf die heutige Vorermüdung umgerechnet.</small>' : ''}</div>`;
+      h += cmpFold('📊 Vergleich und Ziel für heute', `<div class="compare">${setRows(cols, true, en.name)}<b>${rule}</b>${conv && feat('tr-prefat') ? '<br><small>Damals stand die Übung an anderer Stelle im Training. Die App hat die Werte auf die heutige Vorermüdung umgerechnet.</small>' : ''}</div>`);
     } else {
       h += last
-        ? `<div class="last">Letztes Mal (${fmtDate(last.date)}):${setRows([{ sets: last.sets }], false, en.name)}</div>`
+        ? cmpFold('📊 Letztes Mal', `<div class="last">Letztes Mal (${fmtDate(last.date)}):${setRows([{ sets: last.sets }], false, en.name)}</div>`)
         : en.target && en.target.own ? '<p class="last">Erstes Mal: Werte aus deinem Plan.</p>'
         : en.target && en.target.max10 == null && !body ? ''  // dann steht oben schon der Hinweis „Erstes Mal“
           : '<p class="last">Erstes Mal, noch keine Werte.</p>';
@@ -7170,6 +7185,23 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 426, date: '2026-12-01', items: [
+    ['Training im Wischen-Modus: Die Übung folgt jetzt beim Wischen deinem Finger und gleitet beim Loslassen zur nächsten bzw. vorigen Übung, wie man es aus anderen Apps kennt. Wischt du nur ein Stück, federt sie zurück.'],
+  ] },
+  { v: 425, date: '2026-12-01', items: [
+    ['Training: Der Vergleich mit dem letzten Zyklus und der Vorwoche samt „Heute: …“ ist jetzt einklappbar. Die App merkt sich, ob du ihn auf- oder zugeklappt haben willst.'],
+    ['Supersätze: Mit „▴ beide“ im Kopf des Supersatzes klappst du beide Übungen auf einmal ein und wieder auf.'],
+  ] },
+  { v: 424, date: '2026-12-01', items: [
+    ['Barcode-Scanner auf dem iPhone neu aufgebaut: Er wertet jetzt nur den Rahmen aus, in höherer Auflösung und viel öfter pro Sekunde, und kommt mit unscharfen Bildern deutlich besser zurecht. Sobald er eine Nummer einmal erkannt hat, wird der Rahmen grün.'],
+    ['Tipp beim Scannen: Strichcode quer halten, etwa 25 bis 30 cm Abstand. Neuere iPhones stellen auf kürzere Entfernung nicht scharf.'],
+  ] },
+  { v: 423, date: '2026-12-01', items: [
+    ['Ernährung: Der Knopf „Essen eintragen“ ist größer, das Körpergewicht trägst du jetzt kompakt in einer Zeile ein (Gewicht, Datum, Speichern). Der Hinweis, wie oft du dich wiegen solltest, ist eingeklappt.'],
+  ] },
+  { v: 422, date: '2026-12-01', items: [
+    ['Erklärungen und aufklappbare Bereiche: Schließt du sie wieder, bist du an derselben Stelle wie beim Öffnen, statt irgendwo weiter unten.'],
+  ] },
   { v: 421, date: '2026-11-30', items: [
     ['Plan-Assistent übersichtlicher: Den kleinen Erklärtext einer Auswahl siehst du jetzt nur bei der Option, die du angetippt hast. Bei den Vorlagen bleibt die Bewertung, wie oft jeder Muskel pro Woche drankommt, immer sichtbar.'],
   ] },
@@ -10510,6 +10542,69 @@ function swipeNextHtml(ei) {
     ? `<button class="btn primary swipe-next" data-action="tr-go" data-d="1">Nächste Übung: ${esc(draft.entries[ei + 1].name)} ›</button>`
     : '<button class="btn swipe-next" data-action="tr-to-save">Letzte Übung, zum Speichern ↓</button>';
 }
+// v426 (User 2026-12-01): Wischen im Training wie in anderen Apps – die Übung folgt dem Finger, beim Loslassen gleitet sie
+// hinaus (ab einem Viertel der Breite oder mit Schwung) und die nächste herein, sonst federt sie zurück. Die Richtung wird nach
+// den ersten Pixeln festgelegt, senkrechtes Scrollen bleibt normal.
+const trDrag = { on: false, done: false };
+const trStage = () => $view.querySelector('.ss-wrap:not([hidden])') || [...$view.querySelectorAll('section.ex-card:not([hidden])')].find(c => !c.closest('.ss-wrap'));
+const trCanGo = dir => {
+  const n = draft.entries.length, pairs = draftPairs(), now = trCur(), pn = pairs.get(now);
+  return dir > 0 ? (pn ? pn.j : now) < n - 1 : (pn ? pn.i : now) > 0;
+};
+document.addEventListener('touchmove', e => {
+  const st = swipeStart;
+  if (!st || e.touches.length !== 1 || current.view !== 'training' || !draft || draft.reorder || !trSwipeOn()) return;
+  if (st.el && st.el.closest && st.el.closest('.table-wrap, .quick-picks, textarea, .trh-menu, #tour')) return;
+  const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+  if (!trDrag.on) {
+    if (st.axis === 'y' || Math.hypot(dx, dy) < 10) return;
+    if (Math.abs(dx) <= Math.abs(dy) * 1.2) { st.axis = 'y'; return; }
+    const stage = trStage();
+    if (!stage) return;
+    Object.assign(trDrag, { on: true, stage, w: stage.getBoundingClientRect().width || innerWidth, pts: [] });
+    st.axis = 'x';
+    stage.style.transition = 'none';
+    stage.style.willChange = 'transform';
+  }
+  const dir = dx < 0 ? 1 : -1, can = trCanGo(dir);
+  const x = can ? dx : dx * 0.25;  // keine Übung mehr in diese Richtung: federnder Widerstand
+  trDrag.stage.style.transform = `translateX(${x}px)`;
+  trDrag.stage.style.opacity = String(1 - Math.min(0.25, Math.abs(x) / trDrag.w * 0.3));
+  trDrag.pts.push([Date.now(), dx]);
+  if (trDrag.pts.length > 6) trDrag.pts.shift();
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!trDrag.on) return;
+  const { stage, w, pts } = trDrag;
+  trDrag.on = false;
+  trDrag.done = true;
+  const t = e.changedTouches[0], dx = t.clientX - (swipeStart ? swipeStart.x : t.clientX);
+  const a = pts[0], b = pts[pts.length - 1], v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;  // px/ms
+  const dir = dx < 0 ? 1 : -1, go = trCanGo(dir) && (Math.abs(dx) > w * 0.25 || (Math.abs(v) > 0.45 && Math.abs(dx) > 30 && Math.sign(v) === Math.sign(dx)));
+  const end = () => { stage.style.transition = ''; stage.style.transform = ''; stage.style.opacity = ''; stage.style.willChange = ''; };
+  if (!go) {
+    stage.style.transition = 'transform .22s cubic-bezier(.2, .8, .2, 1), opacity .22s';
+    stage.style.transform = 'translateX(0)'; stage.style.opacity = '1';
+    setTimeout(end, 240);
+    return;
+  }
+  if (data.profile && !data.profile.swipeKnown) { data.profile.swipeKnown = true; saveData(); }
+  const ms = Math.max(90, Math.min(200, (w - Math.abs(dx)) / Math.max(Math.abs(v), 1.2)));
+  stage.style.transition = `transform ${ms}ms ease-out, opacity ${ms}ms`;
+  stage.style.transform = `translateX(${dir > 0 ? -w * 1.05 : w * 1.05}px)`;
+  stage.style.opacity = '0.4';
+  setTimeout(() => {
+    trGo(dir);
+    const nx = trStage();
+    if (nx) { nx.classList.remove('slide-l', 'slide-r'); void nx.offsetWidth; nx.classList.add(dir > 0 ? 'slide-in-l' : 'slide-in-r'); setTimeout(() => nx.classList.remove('slide-in-l', 'slide-in-r'), 300); }
+  }, ms);
+}, { passive: true });
+document.addEventListener('touchcancel', () => {
+  if (!trDrag.on) return;
+  trDrag.on = false;
+  const s2 = trDrag.stage;
+  s2.style.transition = 'transform .2s'; s2.style.transform = ''; s2.style.opacity = '';
+}, { passive: true });
 let swipeStart = null;
 document.addEventListener('touchstart', e => {
   const t = e.touches[0];
@@ -10518,7 +10613,7 @@ document.addEventListener('touchstart', e => {
 document.addEventListener('touchend', e => {
   const st = swipeStart;
   swipeStart = null;
-  if (!st) return;
+  if (!st || trDrag.done) { trDrag.done = false; return; }  // v426: Training-Wischen mit dem Finger erledigt das selbst
   const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
   if (Math.abs(dx) < 60 || Math.abs(dx) < 1.5 * Math.abs(dy) || Date.now() - st.time > 900) return;
   const dir = dx < 0 ? 1 : -1;  // nach links wischen = weiter
@@ -11362,7 +11457,33 @@ actions['explain-show'] = el => {  // v389: auf und zu
   el.classList.toggle('open', open);
   el.setAttribute('aria-expanded', String(open));
   el.textContent = typeof tr === 'function' ? tr(EXPLAIN_BTN(open)) : EXPLAIN_BTN(open);
+  if (open) openPosKeep(el); else openPosBack(el);  // v422: nach dem Schließen wieder dort wie beim Öffnen
 };
+// v422 (User 2026-12-01): Wer eine Erklärung oder einen aufklappbaren Bereich öffnet, darin weiterliest und ihn wieder schließt,
+// landet danach an derselben Stelle wie beim Öffnen: Die Zeile zum Auf-/Zuklappen steht wieder dort, wo sie beim Öffnen stand.
+// Gilt nur für selbst Geöffnetes (Klick), nicht für Bereiche, die von Anfang an offen sind.
+const openPos = new WeakMap();
+const openPosKeep = el => openPos.set(el, el.getBoundingClientRect().top);
+function openPosBack(el) {
+  const t = openPos.get(el);
+  openPos.delete(el);
+  if (t == null || !el.isConnected) return;
+  const d = el.getBoundingClientRect().top - t;
+  if (Math.abs(d) > 1) window.scrollBy(0, d);
+}
+let summaryTap = null;  // { s: summary, t: Zeit } – zuletzt angetippte Zeile eines <details>
+document.addEventListener('click', e => {
+  const s = e.target.closest && e.target.closest('summary');
+  if (s) summaryTap = { s, t: Date.now() };
+}, true);
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (!d || d.tagName !== 'DETAILS') return;
+  const s = d.querySelector(':scope > summary');
+  if (!s) return;
+  if (d.open) { if (summaryTap && summaryTap.s === s && Date.now() - summaryTap.t < 1500) openPosKeep(s); }
+  else openPosBack(s);
+}, true);
 actions['explain-mode'] = el => {
   data.profile = { ...(data.profile || {}), explainKeep: el.dataset.v === '1' };
   saveData(); render();
@@ -11639,6 +11760,13 @@ actions['ex-fold'] = el => {
   const en = draft && draft.entries[+el.dataset.ei];
   if (!en) return;
   en.fold = !en.fold;
+  saveDraft(); render();
+};
+actions['ss-fold'] = el => {  // v425: beide Übungen eines Supersatzes zusammen ein- oder aufklappen
+  const p = draft && draftPairs().get(+el.dataset.ei);
+  if (!p) return;
+  const a = draft.entries[p.i], b = draft.entries[p.j], fold = !(a.fold && b.fold);
+  a.fold = fold; b.fold = fold;
   saveDraft(); render();
 };
 actions['trm-fold-all'] = () => {

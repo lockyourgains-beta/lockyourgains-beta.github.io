@@ -1333,11 +1333,88 @@ function scanTune(stream) {
   if (Object.keys(adv).length) track.applyConstraints({ advanced: [adv] }).catch(() => {});
 }
 
+// v424: Auswertung mit ZXing (iPhone/Safari): Bildausschnitt im Rahmen (mit etwas Rand), höchstens 1000 px breit
+function scanCrop(video, frame) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const r = video.getBoundingClientRect(), f = frame && frame.getBoundingClientRect();
+  if (!f || !r.width) return [0, Math.round(vh * 0.25), vw, Math.round(vh * 0.5)];
+  const sc = Math.max(r.width / vw, r.height / vh), ox = (r.width - vw * sc) / 2, oy = (r.height - vh * sc) / 2;
+  let x0 = (f.left - r.left - ox) / sc, x1 = (f.right - r.left - ox) / sc, y0 = (f.top - r.top - oy) / sc, y1 = (f.bottom - r.top - oy) / sc;
+  const py = (y1 - y0) * 0.5, px = (x1 - x0) * 0.06;
+  x0 = Math.max(0, x0 - px); x1 = Math.min(vw, x1 + px); y0 = Math.max(0, y0 - py); y1 = Math.min(vh, y1 + py);
+  return x1 - x0 > 20 && y1 - y0 > 10 ? [Math.round(x0), Math.round(y0), Math.round(x1 - x0), Math.round(y1 - y0)] : null;
+}
+function scanLoopZX(video, frame, alive, done) {
+  const Z = ZXing;
+  const fmts = [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E];
+  const hints = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, fmts]]);
+  const reader = new Z.MultiFormatOneDReader(hints);
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  // Strichcodes stehen senkrecht: mehrere Bildzeilen mitteln senkt das Rauschen, ohne die Striche zu verwischen;
+  // Nachschärfen hilft bei Unschärfe (im Test mit Videobildern: deutlich unscharfe Codes 0/8 → 8/8). Jede Aufbereitung kostet nur wenige ms.
+  const strip = (img, rows, sharpen, dist = 2) => {
+    const { data: d, width: w, height: h } = img, nh = Math.max(1, Math.floor(h / rows)), lum = new Uint8ClampedArray(w * nh);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let k = 0; k < rows; k++) { const i = ((y * rows + k) * w + x) * 4; s += (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; }
+      lum[y * w + x] = s / rows;
+    }
+    if (!sharpen) return [lum, w, nh];
+    const o = new Uint8ClampedArray(lum.length);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, a = lum[x >= dist ? i - dist : i], b = lum[x < w - dist ? i + dist : i];
+      o[i] = lum[i] + sharpen * (lum[i] - (a + b) / 2);
+    }
+    return [o, w, nh];
+  };
+  const dec = (srcFn, global) => {
+    try {
+      const src = srcFn();
+      const r = reader.decode(new Z.BinaryBitmap(global ? new Z.GlobalHistogramBinarizer(src) : new Z.HybridBinarizer(src)), hints);
+      return r ? r.getText() : null;
+    } catch (e) { return null; }
+  };
+  const lumSrc = ([l, w, h]) => () => new Z.RGBLuminanceSource(l, w, h);
+  const seen = new Map();  // Nummer → Zeitpunkt der ersten Lesung
+  let k = 0;
+  const tick = () => {
+    if (!alive()) return;
+    const c = scanCrop(video, frame);
+    if (c) {
+      const [x, y, w, h] = c, W = Math.min(1000, w), H = Math.max(8, Math.round(h * W / w));
+      if (cv.width !== W) cv.width = W;
+      if (cv.height !== H) cv.height = H;
+      ctx.drawImage(video, x, y, w, h, 0, 0, W, H);
+      const img = ctx.getImageData(0, 0, W, H), canvasSrc = () => new Z.HTMLCanvasElementLuminanceSource(cv);
+      // Reihenfolge nach Test mit Videobildern: allgemein gut, klein und scharf, deutlich unscharf, klein und unscharf
+      const tries = [
+        () => dec(lumSrc(strip(img, 8, 1.5, 4)), true),
+        () => dec(canvasSrc, false),
+        () => dec(lumSrc(strip(img, 8, 3, 3)), true),
+        () => dec(lumSrc(strip(img, 16, 2, 3)), true),
+        ...(k++ % 2 ? [() => dec(lumSrc(strip(img, 8, 0)), true), () => dec(lumSrc(strip(img, 8, 1, 3)), true), () => dec(canvasSrc, true)] : []),
+      ];
+      let code = null;
+      for (const t of tries) { code = t(); if (code) break; }
+      if (code) {
+        const now = Date.now();
+        for (const [cd, t] of seen) if (now - t > 2500) seen.delete(cd);
+        if (seen.has(code)) { done(code); return; }
+        seen.set(code, now);
+        if (frame) frame.classList.add('hit');  // einmal erkannt: Rahmen grün, gleich ruhig halten
+      }
+    }
+    setTimeout(tick, 40);
+  };
+  tick();
+}
+
 async function foodScanStart() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { foodCodePrompt(); return; }
   document.body.insertAdjacentHTML('beforeend', `<div class="scan" id="scan">
       <video playsinline muted autoplay></video><div class="scan-frame"></div>
-      <p class="scan-msg">Barcode in den Rahmen halten, etwa 15 bis 20 cm Abstand</p>
+      <p class="scan-msg">Strichcode quer in den Rahmen halten, etwa 25 bis 30 cm Abstand. Ist es unscharf, etwas weiter weg.</p>
       <div class="scan-btns"><button class="btn" data-action="scan-type">Nummer eintippen</button>
         <button class="btn" data-action="scan-close">Abbrechen</button></div></div>`);
   const video = document.querySelector('#scan video');
@@ -1363,23 +1440,19 @@ async function foodScanStart() {
       };
       loop();
     } else {
+      // v424 (User 2026-12-01: Scanner auf dem iPhone „funktioniert fast nie“): eigene Schleife statt ZXing-Komplettbild –
+      // Full HD, ausgewertet wird nur der Rahmen (verkleinert, viel schneller, mehr Bilder pro Sekunde), nur Strichcode-Leser,
+      // je Bild mehrere schnelle Aufbereitungen (Zeilen mitteln, nachschärfen), bis eine trifft. Zweimal dieselbe Nummer innerhalb von 2,5 s.
       await loadScript('zxing.min.js');
       if (foodScan !== scan) return;
-      const hints = new Map();
-      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,
-        [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]);
-      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);  // v325: gründlicher suchen
-      const reader = new ZXing.BrowserMultiFormatReader(hints, 120);
-      scan.stop = () => reader.reset();
-      // v325: erst übernehmen, wenn zweimal hintereinander dieselbe Nummer gelesen wurde (ZXing verliest sich bei Unschärfe gelegentlich)
-      let lastCode = null;
-      await reader.decodeFromConstraints(cam(1280, 720), video, res => {
-        if (!res) return;
-        const c = res.getText();
-        if (c === lastCode) foodScanDone(c); else lastCode = c;
-      });
-      if (foodScan !== scan) reader.reset();
-      else if (video.srcObject) scanTune(video.srcObject);
+      const stream = await navigator.mediaDevices.getUserMedia(cam(1920, 1080));
+      scanTune(stream);
+      let on = true;
+      scan.stop = () => { on = false; stream.getTracks().forEach(t => t.stop()); };
+      if (foodScan !== scan) { scan.stop(); return; }
+      video.srcObject = stream;
+      await video.play();
+      scanLoopZX(video, document.querySelector('#scan .scan-frame'), () => on, foodScanDone);
     }
   } catch (e) {
     const wasOpen = foodScan === scan;

@@ -916,6 +916,11 @@ function applyHealthText(text) {
 // Körpergewicht eintragen (Ernährungs-Reiter)
 // inner = nur die Felder, ohne eigene Karte (Ernährungs-Reiter: steht in der Karte „Körpergewicht“, v310)
 function bwCard(inner = false) {
+  // v423 (User-Wunsch): im Ernährungsreiter kompakt, Gewicht, Datum und Speichern in einer Zeile
+  if (inner) return `<div class="bw-quick">
+      <input class="inp kg" id="bw-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="kg" aria-label="Körpergewicht in kg">
+      <input class="inp date" id="bw-date" type="date" value="${todayISO()}" max="${todayISO()}" aria-label="Datum">
+      <button class="btn primary" data-action="bw-save">Speichern</button></div>`;
   const f = `<label class="row"><span>Körpergewicht</span>
         <input class="inp kg" id="bw-kg" type="text" inputmode="decimal" autocomplete="off" placeholder="kg"></label>
       <label class="row"><span>Datum</span>

@@ -1593,8 +1593,8 @@ function renderNutrition() {
   // v261 (User 2026-11-14): hier nur noch Gewicht eintragen; Verlauf, Veränderung und Einträge im Reiter Verlauf (Statistik → Gewicht),
   // „Aus Health“ samt Anleitung im Ernährungstagebuch
   // v310: eine Karte – Überschrift, Eingabe, Link und darunter der frühere „Dein Verlauf“ (extra)
-  const bwBlock = (extra = '') => `<div class="card nut-progress nut-bw"><h2>Körpergewicht</h2>${intakeShown ? '<p class="hint nut-small">Wiege dich 3–4× pro Woche, am besten morgens nach dem Aufstehen. Die App braucht das für ihre Kalorienvorschläge.</p>' : ''}${bwCard(true)}
-    ${data.bodyweight.length ? '<button class="link-btn bw-hist-link" data-action="bw-hist">Verlauf, Veränderung und alle Einträge ansehen ›</button>' : ''}${extra}</div>`;
+  const bwBlock = (extra = '') => `<div class="card nut-progress nut-bw"><h2>Körpergewicht</h2>${intakeShown ? '<details class="bw-why"><summary>ⓘ Wie oft wiegen?</summary><p class="hint nut-small">Wiege dich 3–4× pro Woche, am besten morgens nach dem Aufstehen. Die App braucht das für ihre Kalorienvorschläge.</p></details>' : ''}${bwCard(true)}
+    ${data.bodyweight.length ? '<button class="link-btn bw-hist-link" data-action="bw-hist">Verlauf und alle Einträge ›</button>' : ''}${extra}</div>`;
   if (n && nutPaused(n)) {
     h += nutLowCard(n, null) + nutPauseCard(n);
   } else if (planOn && !(n && nutReady(n) && kg != null)) {

@@ -5136,11 +5136,49 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 /* v421 (User-Wunsch, zum Testen): Plan-Assistent übersichtlicher – der kleine Erklärtext einer Option erscheint nur bei der
    gewählten Option (Vorlagen: Bewertung und Warnung bleiben immer sichtbar, .opt-keep) */
 .wiz-q .split-opt:not(.on) > small { display: none; }
-.wiz-q .split-opt.on > small { animation: optIn .18s ease-out; }
-@keyframes optIn { from { opacity: 0; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .wiz-q .split-opt.on > small { animation: none; } }
 .split-opt .opt-keep { display: block; font-size: 14px; }
 .split-opt .opt-keep .freq-ok { color: var(--success); font-weight: 650; }
 .split-opt .opt-keep .freq-bad { color: var(--warn-text); font-weight: 650; }
 .split-opt .opt-keep .freq-mid { color: var(--accent-text); font-weight: 650; }
 .split-opt.on .opt-keep .freq-ok, .split-opt.on .opt-keep .freq-bad, .split-opt.on .opt-keep .freq-mid { color: inherit; }
+
+/* v423 (User-Wunsch): Ernährungsreiter – „Essen eintragen“ größer, Körpergewicht etwa halb so groß */
+.food-top-main.primary { min-height: 118px; padding: 20px 18px; }
+.food-top-main.primary .food-top-txt b { font-size: 25px; line-height: 1.15; }
+.food-top-main.primary .food-top-txt small { font-size: 15.5px; }
+.food-top-main.primary .food-top-ic { width: 58px; height: 58px; border-radius: 15px; font-size: 32px; }
+.food-top-main.primary .food-top-chev { font-size: 32px; }
+.card.nut-bw { padding: 12px 14px 10px; }
+.card.nut-bw h2 { margin: 0 0 6px; font-size: 17px; }
+.card.nut-bw .bw-why { margin: -2px 0 6px; }
+.card.nut-bw .bw-why > summary { font-size: 13.5px; color: var(--accent-text); cursor: pointer; }
+.card.nut-bw .bw-why .nut-small { margin: 4px 0 2px; font-size: 13.5px; }
+.bw-quick { display: flex; gap: 6px; align-items: stretch; }
+.bw-quick .inp { min-height: 42px; margin: 0; padding: 6px 8px; font-size: 16px; }
+.bw-quick .inp.kg { flex: 0 0 76px; width: 76px; text-align: center; }
+.bw-quick .inp.date { flex: 1 1 auto; min-width: 0; }
+.bw-quick .btn { flex: none; width: auto; min-height: 42px; margin: 0; padding: 6px 14px; font-size: 15px; }
+.card.nut-bw .bw-hist-link { display: block; margin: 6px 0 0; padding: 2px 0; font-size: 14px; }
+
+/* v424: Scanner – Rahmen wird grün, sobald eine Nummer einmal erkannt ist */
+.scan-frame.hit { border-color: #34c759; }
+.scan-msg { top: auto; bottom: calc(66% + 12px); padding: 0 18px; font-size: 16.5px; line-height: 1.3; }
+
+/* v425: Vergleich im Training einklappbar, Supersatz-Kopf mit „beide“ */
+details.cmp-fold { margin: 0 0 10px; }
+details.cmp-fold > summary { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 12px;
+  background: var(--fill); color: var(--muted); font-size: 14.5px; font-weight: 650; list-style: none; cursor: pointer; }
+details.cmp-fold > summary::-webkit-details-marker { display: none; }
+details.cmp-fold > summary::after { content: '▸'; margin-left: auto; transition: transform .15s; }
+details.cmp-fold[open] > summary::after { transform: rotate(90deg); }
+details.cmp-fold[open] > summary { margin-bottom: 6px; }
+details.cmp-fold > .compare, details.cmp-fold > .last { margin-bottom: 0; }
+.ss-head .ss-fold { flex: none; padding: 0 10px; font-size: 13.5px; }
+
+/* v426: Wischen im Training – neue Übung gleitet von der Seite herein */
+.slide-in-l { animation: slideInL .26s cubic-bezier(.2, .8, .2, 1); }
+.slide-in-r { animation: slideInR .26s cubic-bezier(.2, .8, .2, 1); }
+@keyframes slideInL { from { transform: translateX(100%); opacity: .5; } to { transform: none; opacity: 1; } }
+@keyframes slideInR { from { transform: translateX(-100%); opacity: .5; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .slide-in-l, .slide-in-r { animation: none; } }
+#view { overflow-x: clip; }
