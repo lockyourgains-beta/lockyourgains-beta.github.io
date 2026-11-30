@@ -35,7 +35,7 @@ const EXERCISE_LIST = [
   ['Kabelzug Crossover von oben', A, 'brust'],
   ['Kabelzug Crossover von unten', A, 'brust'],
   ['Kabelzug Fliegende Schrägbank', A, 'brust'],
-  ['Dips (Brust)', G, 'brust'],
+  ['Dips (Brust)', N, 'brust'],  // v412 (User 2026-11-30): normale Übung statt Grundübung
   ['Dips assistiert (Maschine)', N, 'brust'],
   ['Liegestütze', N, 'brust'],
   ['Liegestütze eng', N, 'brust'],
@@ -198,7 +198,7 @@ const EXERCISE_LIST = [
   ['Stirndrücken Langhantel', A, 'trizeps'],
   ['Stirndrücken Kurzhantel', A, 'trizeps'],
   ['Stirndrücken Kabelzug', A, 'trizeps'],
-  ['Dips (Trizeps)', G, 'trizeps'],
+  ['Dips (Trizeps)', N, 'trizeps'],  // v412 (User 2026-11-30): normale Übung statt Grundübung
   ['Dips Maschine', A, 'trizeps'],
   ['Bankdips', A, 'trizeps'],
   ['Trizeps-Kickbacks Kurzhantel', A, 'trizeps'],

@@ -162,6 +162,8 @@ function upgradeData(d) {
   if (!Array.isArray(d.steps)) d.steps = [];            // [{ date: JJJJ-MM-TT, steps }]
   if (!Array.isArray(d.measures)) d.measures = [];      // Körpermaße (v204): [{ id, date: JJJJ-MM-TT, v: { waist, hip, … } }] in cm
   if (!Array.isArray(d.complaints)) d.complaints = [];  // [{ cycleStart, date, areas: [...], pain?, side?, note? }] (Beschwerde-Tagebuch)
+  // v413 (Fehler): alte Einträge der Zyklus-Frage (vor v208) hatten kein Datum, das Beschwerde-Tagebuch brach dann ab
+  d.complaints.forEach(e => { if (e && !e.date) e.date = (e.cycleStart || '2026-01-01') + 'T12:00:00.000Z'; if (e && !Array.isArray(e.areas)) e.areas = []; });
   if (!Array.isArray(d.painLog)) d.painLog = [];        // „Zwickt“ im Training (v209): [{ id, date, ex, area, pain, side? }]
   if (!d.hintsDismissed) d.hintsDismissed = {};         // Übung -> Zyklus, in dem der Stillstand-Hinweis weggeklickt wurde
   if (!d.cycleShift) d.cycleShift = {};
@@ -1564,7 +1566,7 @@ function rirFeelAdj() {
   for (const e of p.feelLog || []) if (e.cs && e.cs !== cur) adj = Math.max(-FEEL_MAX, Math.min(FEEL_MAX, adj + e.step));
   return adj;
 }
-const COMPOUND = /^(kniebeugen|frontkniebeugen|bankdrucken[^(]*\(langhantel|kreuzheben|schulterdrucken langhantel|rudern langhantel|dips|umsetzen|reissen)/;
+const COMPOUND = /^(kniebeugen|frontkniebeugen|bankdrucken[^(]*\(langhantel|kreuzheben|schulterdrucken langhantel|rudern langhantel|umsetzen|reissen)/;  // v412: Dips sind normale Übungen
 const ASSIST = /curls|bizeps|seitheben|frontheben|trizeps|kickbacks|stirndrucken|beinstrecker|beinbeuger|butterfly|fliegende|crossover|wadenheben|face pulls|reverse|crunches|sit-ups|beinheben|knieheben|plank|seitstutz|russian|bauchroller|rotation|holzhacker|shrugs|abduktoren|adduktoren|handgelenk|uberzuge|glute|sissy/;
 
 // Eigengewichtsübungen: Steigerung nur über die Wdh. (kg-Spalte = Körpergewicht), kein automatisches Aufwärmen.
@@ -2147,7 +2149,7 @@ const entriesMinutes = entries => seqMinutes(entries.map(en => {
 /* ---------- Supersätze (v210, User-Wunsch 2026-11-11) ----------
    Zwei Übungen im Wechsel: A1 → B1 → A2 → B2 …, nach jedem einzelnen Satz SS_REST Minuten Pause (statt 2–4 min je Übungsart).
    Erlaubt: Gegenspieler (Brust/Rücken, Bizeps/Trizeps …) und Muskelgruppen, die nichts miteinander zu tun haben (z. B. Bauch
-   und Waden) – nie zwei aus derselben Arbeitsgruppe (SS_CLUSTERS) und keine schweren Grundübungen der Beine.
+   und Waden) – nie zwei aus derselben Arbeitsgruppe (SS_CLUSTERS); schwere Grundübungen der Beine nur von Hand (v412).
    Im Plan stehen beide Übungen direkt hintereinander und tragen denselben Schlüssel ex.ss; ex.ssRest = Pause in Minuten
    (2, nach „Pausen zu kurz“ 3). Nur Standard/Experte und nicht im eigenen Plan – sonst laufen die Übungen einzeln.
    Automatisch gekoppelt wird nur nach Rückfrage (Assistent, „Supersätze vorschlagen“, „Wenig Zeit?“) und nur, wenn es Zeit spart. */
@@ -2163,11 +2165,14 @@ const SS_CLUSTERS = [
 ];
 const SS_ANTAG = [['brust', 'lat'], ['brust', 'trapez'], ['schulter_vorne', 'lat'], ['bizeps', 'trizeps'],
   ['quadrizeps', 'beinbeuger'], ['schulter_vorne', 'schulter_hinten'], ['adduktoren', 'abduktoren']];
-const SS_LEG_HEAVY = ['quadrizeps', 'beinbeuger', 'gesaess', 'ruecken_unten'];  // Grundübungen dieser Gruppen: nie im Supersatz
+const SS_LEG_HEAVY = ['quadrizeps', 'beinbeuger', 'gesaess', 'ruecken_unten', 'adduktoren', 'abduktoren', 'waden'];  // Grundübungen dieser Gruppen: nie automatisch im Supersatz
 const ssOn = (plan = activePlan()) => feat('supersets') && !(plan && plan.own);
+// v412 (User 2026-11-30): Bein-Grundübungen koppelt die App nie von selbst (ssAutoPairs), auch wenn sie im Plan bei einer
+// anderen Muskelgruppe stehen. Von Hand darf man sie trotzdem als Supersatz planen.
+const ssLegHeavy = ex => kindOf(ex) === 'compound' && [groupOf(ex), groupOf({ name: ex.name })].some(g => SS_LEG_HEAVY.includes(g));
 function ssExOk(ex) {
   const g = groupOf(ex);
-  return !!g && !!MUSCLES[g] && g !== 'ganzkoerper' && g !== 'ausdauer' && !(kindOf(ex) === 'compound' && SS_LEG_HEAVY.includes(g));
+  return !!g && !!MUSCLES[g] && g !== 'ganzkoerper' && g !== 'ausdauer';
 }
 function ssPairOk(a, b) {
   if (!ssExOk(a) || !ssExOk(b)) return false;
@@ -2245,9 +2250,10 @@ function ssAutoPairs(exs) {
       for (const j of free) {
         if (j <= i || taken.has(j)) continue;
         const a = exs[i], b = exs[j];
-        if (!ssPairOk(a, b) || ssAntag(a, b) !== anta || !ssSaves(a, b)) continue;
-        // Reihenfolge Grund- → normale → Isolationsübung bleibt: eine Isolationsübung rückt nie vor eine größere Übung
-        if (kindOf(b) === 'assist' && exs.slice(i + 1, j).some(e => kindOf(e) !== 'assist')) continue;
+        if (!ssPairOk(a, b) || ssLegHeavy(a) || ssLegHeavy(b) || ssAntag(a, b) !== anta || !ssSaves(a, b)) continue;
+        // Reihenfolge Grund- → normale → Assistenzübung bleibt: der Partner rückt nie vor eine größere Übung (v412: auch normale vor Grundübungen)
+        const rk = e => KIND_RANK[kindOf(e)] != null ? KIND_RANK[kindOf(e)] : 1;
+        if (exs.slice(i + 1, j).some(e => rk(e) < rk(b))) continue;
         if (best == null || ssSaves(a, b) > ssSaves(a, exs[best])) best = j;
       }
       if (best != null) { taken.add(i); taken.add(best); pairs.push([i, best]); }
@@ -2444,7 +2450,7 @@ function cmpGap(cmp, ci) {
 // +1 Wdh. je n Wochen Abstand (n nach Erfahrung des Plans), mindestens 1 – Einsteiger z. B. 4-Wochen-Zyklus +1,
 // 10 Wochen +3; Fortgeschrittene und alte Hasen werden langsamer stärker (10 Wochen: weiter +1). Vorher immer +1: bei
 // langen Zyklen blieben Einsteiger hinter ihrer echten Kraft zurück (User-Regel 2026-11-03, Simulation sim4).
-// Die Vorwoche bremst weiter: es gilt der niedrigere Vorschlag aus beiden (refProposal).
+// v415 (User 2026-11-30): Ab Woche 2 gilt der letzte Zyklus +1, die Vorwoche bremst nur bei deutlich verfehlten Sätzen (refProposal).
 const CMP_WEEKS_PER_REP = { neuling: 4, einsteiger: 4, fortgeschritten: 8, hase: 12 };
 const cmpWeeksPerRep = () => CMP_WEEKS_PER_REP[(hasActivePlan() && activePlan().level) || ''] || 8;  // ohne Angabe: wie Fortgeschritten
 const cmpPlus = gap => Math.max(1, Math.round(gap / cmpWeeksPerRep()));
@@ -3027,7 +3033,8 @@ function deloadVariantSet(ref, t) {
 // Vorschlag aus Vorwoche (prev = { sets, planned, target }) und Vergleichswoche (cmp) für Satz i,
 // den k-ten Satz der Variante v; t = Ziel der neuen Woche. p = null, wenn es keinen Bezug gibt.
 // Vorwoche: Satz 1 +1 Wdh., Rest bestätigen (reicht die Leistung, nächste Gewichtsstufe); Vergleichswoche: +cmp.plus
-// je Satz (+1 je 4 Wochen Abstand); gibt es beide, gilt der niedrigere. Satz in der Vorwoche deutlich verfehlt ->
+// je Satz (+1 je 4 Wochen Abstand); gibt es beide, gilt der letzte Zyklus (v415, User 2026-11-30: vorher der niedrigere,
+// nach einer lockeren Intro-Woche hing der ganze Zyklus dann hinter dem letzten zurück). Satz in der Vorwoche deutlich verfehlt ->
 // Gewicht runter, Wdh. wie damals geplant (leichte Gewichte: erst weniger Wdh., siehe weightForGoal).
 function refProposal(t, prev, cmp, i, k, v) {
   const cmpV = ofVariant(cmp && cmp.sets, v);
@@ -3050,7 +3057,7 @@ function refProposal(t, prev, cmp, i, k, v) {
     : fromRef(refAt(cmpV, k), t, cmp.plus || 1, i, rirOf(cmp));
   const b = prevV.length ? fromRef(refAt(prevV, k), t, k === 0, i, rirOf(prev)) : null;
   if (a && b) {
-    if (!lighterSet(a, b)) return { p: b, rule: 'lower', fromCmp: false };
+    if (!lighterSet(a, b)) return { p: a, rule: 'cycle', fromCmp: true };  // v415: letzter Zyklus +1, auch wenn die Vorwoche leichter war
     // Der letzte Zyklus ist leichter: Steigerung entfällt, aber das Gewicht der Vorwoche bleibt (Gewicht und Wdh.
     // halten) – weniger Gewicht gibt es nur, wenn ein Satz deutlich verfehlt wurde (Bremse oben). User-Regel 2026-11-02
     const src = refAt(prevV, k);
@@ -3459,7 +3466,8 @@ function trMenuHtml() {
   const lastDur = lastDuration(draft.dayId);
   const items = [];
   if (!draft.reorder) items.push(['reorder-toggle', '⇅ Reihenfolge ändern']);
-  items.push(['trm-details-all', draft.entries.every(detOpen) ? '▴ Alle Übungen zuklappen' : '▾ Alle Übungen aufklappen']);
+  // v411: „Alle Übungen auf-/zuklappen“ entfernt, seit v389 gibt es keine aufklappbaren Details mehr (detOpen immer false)
+  if (!trSwipeOn()) items.push(['trm-fold-all', draft.entries.some(en => !en.fold) ? '▴ Alle Übungen einklappen' : '▾ Alle Übungen aufklappen']);  // v417
   items.push(['trm-swipe', trSwipeOn() ? '↕ Alle Übungen untereinander' : '↔ Eine Übung je Bildschirm (wischen)']);  // v244
   if (!draft.own) items.push(['trm-entry-help', 'ℹ️ So trägst du dein Training ein']);
   if (prefatToday()) items.push(['trm-prefat', '💤 Vorermüdung: So rechnet die App']);
@@ -3582,7 +3590,7 @@ function ssPickHtml(day, i) {
       <div class="suggest" hidden></div>
       <button class="btn primary ss-pick-add" data-action="ss-pick-add" data-i="${i}">🔗 Hinzufügen und koppeln</button>
       <p class="hint">Erlaubt sind Gegenspieler (z. B. Brust und Rücken) und Muskelgruppen, die nichts miteinander zu tun haben
-        (z. B. Bauch und Waden), nicht zwei Drück- oder zwei Zugübungen und keine schweren Grundübungen der Beine. Pause nach jedem
+        (z. B. Bauch und Waden), nicht zwei Drück- oder zwei Zugübungen. Schwere Grundübungen der Beine koppelt die App nie von selbst. Pause nach jedem
         Satz: 2 min, bei zwei Isolationsübungen 90 s. Die zweite Übung rückt direkt hinter die erste.</p>
       <div class="row"><button class="btn" data-action="ss-pick-cancel">Abbrechen</button></div>
     </div>`;
@@ -3732,7 +3740,7 @@ function painPoints(k, from = '') {
 function painExercises(k, from = '') {
   const m = new Map();
   for (const z of data.painLog) {
-    if (z.area !== k || z.date < from) continue;
+    if (z.area !== k || z.date < from || z.follow === 'gone') continue;
     const key = nameKey(z.ex), x = m.get(key) || { name: z.ex, n: 0, max: null, last: z.date };
     x.n++;
     if (z.pain != null) x.max = Math.max(x.max == null ? 0 : x.max, z.pain);
@@ -3765,7 +3773,7 @@ function complaintSummary() {
     let since = null;
     for (let i = entries.length - 1; i >= 0 && entries[i].areas.includes(k); i--) since = entries[i].date;
     const withK = entries.filter(e => e.areas.includes(k));
-    const zw = data.painLog.filter(z => z.area === k).map(z => z.date);
+    const zw = data.painLog.filter(z => z.area === k && z.follow !== 'gone').map(z => z.date);
     const dates = [...withK.map(e => e.date), ...zw].sort();
     const pts = painPoints(k);
     return { k, label: BODY_AREAS[k].label, now: now.includes(k), since, first: dates[0], last: dates[dates.length - 1],
@@ -3840,10 +3848,12 @@ function renderComplaints() {
   const rows = [...data.complaints.map(e => ({ d: e.date, h: `<div><span>${fmtDate(e.date)}</span>
       <b>${e.areas.length ? e.areas.map(a => areaName(a, e.side && e.side[a]) + (e.pain && e.pain[a] != null ? ` ${e.pain[a]}/10` : '')).join(', ') : 'nichts'}</b>
       ${e.note ? `<small>„${esc(e.note)}“</small>` : ''}</div>` })),
-    ...data.painLog.map(z => ({ d: z.date, h: `<div><span>${fmtDate(z.date)} | im Training</span>
-      <b>🩹 ${areaName(z.area, z.side)}${z.pain != null ? ` ${z.pain}/10` : ''}</b><small>bei ${esc(z.ex)}</small></div>
+    ...data.painLog.map(z => ({ d: z.date, h: z.follow ? `<div><span>${fmtDate(z.date)} | <span>nach schonendem Training</span></span>
+      <b>🩹 <span>${areaName(z.area, z.side)}</span> | <span>${CARE_FB[z.follow] || ''}</span></b><small><span>bei</span> <span>${esc(z.ex)}</span></small></div>
+      <button class="icon-btn" data-action="pain-del" data-id="${z.id}" aria-label="Eintrag löschen">✕</button>` : `<div><span>${fmtDate(z.date)} | <span>im Training</span></span>
+      <b>🩹 <span>${areaName(z.area, z.side)}</span>${z.pain != null ? ` ${z.pain}/10` : ''}</b><small><span>bei</span> <span>${esc(z.ex)}</span></small></div>
       <button class="icon-btn" data-action="pain-del" data-id="${z.id}" aria-label="Eintrag löschen">✕</button>` }))]
-    .sort((a, b) => b.d.localeCompare(a.d));
+    .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
   h += `<details class="card about-sec compl-log"><summary><b>Alle Angaben</b><small>${rows.length}</small></summary>
     <ul class="list">${rows.map(r => `<li class="compl-row">${r.h}</li>`).join('')}</ul></details>
     <p class="hint compl-disc">🩺 ${COMPL_DISCLAIMER}</p>`;
@@ -3863,7 +3873,7 @@ function complaintsHistBtn() {
 let painQuick = null;  // { ei, area, pain, side } – offenes Eingabefeld im Training
 function painTrainingHtml(en, ei, affected) {
   const day = localDay(draft.date);
-  const noted = data.painLog.filter(z => nameKey(z.ex) === nameKey(en.name) && localDay(z.date) === day);
+  const noted = data.painLog.filter(z => !z.follow && nameKey(z.ex) === nameKey(en.name) && localDay(z.date) === day);
   let h = noted.map(z => `<p class="pain-noted"><span>🩹 Notiert: ${areaName(z.area, z.side)}${z.pain != null ? ` | ${z.pain}/10` : ''}</span>
     <button class="icon-btn" data-action="pain-del" data-id="${z.id}" aria-label="Eintrag löschen">✕</button></p>`).join('');
   if (painQuick && painQuick.ei === ei) {
@@ -3883,6 +3893,93 @@ function painTrainingHtml(en, ei, affected) {
   }
   if (affected && !noted.length) h += `<button class="link-btn pain-link" data-action="pain-open" data-ei="${ei}">🩹 Zwickt es heute? Kurz eintragen</button>`;
   return h;
+}
+
+/* v413 (User-Wunsch 2026-11-30): Schonend nach „Zwickt“. Hat beim letzten Training einer Muskelgruppe etwas gezwickt, fragt die App
+   beim nächsten Training mit dieser Muskelgruppe, ob ihre Übungen heute schonender laufen sollen. Die App entscheidet nichts selbst:
+   Ja = offene Sätze 30 % leichter (auf die Gewichtsstufe gerundet) und langsame Ausführung, Nein = Plan wie immer.
+   Nach dem Training (Zusammenfassung) fragt sie, wie stark die Beschwerden heute waren: gar nicht mehr, schwächer, gleich stark,
+   stärker. Die Antwort steht im Beschwerde-Tagebuch (painLog mit follow, „gar nicht mehr“ = 0/10). Bei „gar nicht mehr“ fragt die
+   App nicht wieder, sonst beim nächsten Training dieser Muskelgruppe erneut. Langsame Sätze sind eine eigene Vergleichsgruppe;
+   Max. und Steigerung (erster normaler Satz) bleiben unberührt. */
+const CARE_FACTOR = 0.7, CARE_MAX_DAYS = 56;
+const CARE_FB = { gone: 'gar nicht mehr', less: 'schwächer', same: 'gleich stark', more: 'stärker' };
+const CARE_FB_BTN = { gone: 'Gar nicht mehr', less: 'Schwächer', same: 'Gleich stark', more: 'Stärker' };
+const exGroupOf = name => groupOf(planExercise(name) || { name });
+// Muskelgruppen des heutigen Trainings mit „Zwickt“ seit ihrem letzten Training (höchstens 8 Wochen alt)
+function careFind(entries) {
+  const groups = [...new Set(entries.filter(en => !en.holdSec).map(en => exGroupOf(en.name)).filter(g => g && MUSCLES[g]))];
+  const minDay = addDaysISO(todayISO(), -CARE_MAX_DAYS), out = [];
+  for (const g of groups) {
+    const last = sessionsNewestFirst().find(x => x.entries.some(e => exGroupOf(e.name) === g));
+    // ab Beginn des letzten Trainings dieser Muskelgruppe (dort notiertes „Zwickt“ und die Rückmeldung danach zählen, älteres nicht)
+    const zs = data.painLog.filter(z => z.area && z.ex && z.date && localDay(z.date) >= minDay && (!last || z.date > last.date) && exGroupOf(z.ex) === g)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const z = zs[zs.length - 1];
+    if (!z || z.follow === 'gone') continue;
+    out.push({ g, ex: z.ex, area: z.area, ...(z.side ? { side: z.side } : {}), pain: z.pain != null ? z.pain : null, ans: null });
+  }
+  return out;
+}
+// v414 (User 2026-11-30): Ja gilt wahlweise nur für die Übung, bei der es gezwickt hat (scope 'ex'), oder für die ganze Muskelgruppe
+const careHits = (c, en) => c.scope === 'ex' ? nameKey(en.name) === nameKey(c.ex) : c.g === exGroupOf(en.name);
+const careOn = en => !!draft && !!draft.care && !en.holdSec && draft.care.some(c => c.ans === 'yes' && careHits(c, en));
+const careWhat = c => `<p class="care-what"><span>${esc(c.ex)}</span> | <span>${areaName(c.area, c.side)}</span>${c.pain != null ? ` | <span>${c.pain}/10</span>` : ''}</p>`;
+// offene Sätze: 30 % leichter (fest, die App rechnet sie im Training nicht wieder hoch) und langsam; Original für „Doch normal“
+function careApply(en) {
+  en.careOrig = { sets: JSON.parse(JSON.stringify(en.sets)), planned: JSON.parse(JSON.stringify(en.planned || [])) };
+  const t = { step: 2.5, ...(en.target || {}) };
+  en.sets.forEach((s, i) => {
+    if (isDone(s)) return;
+    const v = variantOf(s), ex = execOf(isTech(v) ? '' : v);
+    s.variant = (isBo(v) ? makeBo : x => x)(ex === 'pause' || ex === 'pslow' ? 'pslow' : 'slow');
+    delete s.subs; delete s.subVariant;
+    const w = parseNum(s.weight);
+    if (w != null && w > 0) {
+      const nw = Math.max(0, wSnap(w * CARE_FACTOR, t));
+      Object.assign(s, { weight: fmtNum(nw), baseWeight: nw, manualWeight: true });
+    }
+    if (en.planned && en.planned[i]) en.planned[i] = { ...en.planned[i], weight: parseNum(s.weight), variant: s.variant };
+  });
+  en.care = true;
+}
+function careUndo(en) {
+  const o = en.careOrig;
+  if (o) en.sets.forEach((s, i) => {
+    if (isDone(s) || !o.sets[i]) return;
+    en.sets[i] = o.sets[i];
+    if (en.planned && o.planned[i]) en.planned[i] = o.planned[i];
+  });
+  delete en.care; delete en.careOrig;
+}
+// Training: Frage je Muskelgruppe, solange sie nicht beantwortet ist
+function careCardsHtml() {
+  if (!draft || !draft.care) return '';
+  return draft.care.map((c, k) => {
+    if (c.ans) return '';
+    const grp = draft.entries.filter(en => !en.holdSec && exGroupOf(en.name) === c.g);
+    const has = grp.some(en => nameKey(en.name) === nameKey(c.ex)), both = has && grp.length > 1;
+    const btn = (v, sc, l, cls = '') => `<button class="btn${cls}" data-action="care-ans" data-k="${k}" data-v="${v}" data-s="${sc}">${l}</button>`;
+    return `<div class="card care-card">
+      <p class="care-ttl">🩹 Letztes Mal hat es gezwickt</p>${careWhat(c)}
+      ${!has ? `<p class="hint"><span>${esc(c.ex)}</span> <span>steht heute nicht im Training.</span></p>` : ''}
+      <p>${both ? 'Sollen heute Übungen schonender laufen?' : has ? 'Soll diese Übung heute schonender laufen?' : 'Sollen die Übungen dieser Muskelgruppe heute schonender laufen?'}</p>
+      <p class="hint">Schonender heißt: 30 % weniger Gewicht und langsame Ausführung.</p>
+      ${both || !has ? `<p class="hint">${both ? 'Ganze Muskelgruppe heute:' : 'Betrifft heute:'} ${grp.map(en => `<span>${esc(en.name)}</span>`).join(', ')}</p>` : ''}
+      ${both ? `<div class="care-btns">${btn('yes', 'ex', 'Ja, nur diese Übung', ' primary')}${btn('yes', 'group', 'Ja, ganze Muskelgruppe', ' primary')}${btn('no', '', 'Nein, normal')}</div>`
+        : `<div class="row">${btn('no', '', 'Nein, normal')}${btn('yes', has ? 'ex' : 'group', 'Ja, schonender', ' primary')}</div>`}
+    </div>`;
+  }).join('');
+}
+const careNoteHtml = (en, ei) => `<div class="care-note"><p>🩹 Schonend heute: 30 % weniger Gewicht und langsam ausführen. Bei Schmerz den Satz abbrechen.</p>
+    <button class="link-btn" data-action="care-undo" data-ei="${ei}">Doch normal</button></div>`;
+// Zusammenfassung: Rückmeldung nach dem schonenden Training
+function careFbHtml(s) {
+  return (s.care || []).map((c, k) => c.ans !== 'yes' ? '' : c.fb ? `<p class="care-done">🩹 Rückmeldung: <b>${CARE_FB[c.fb]}</b></p>` : `<div class="card care-card">
+      <p class="care-ttl">🩹 Kurze Rückmeldung</p>${careWhat(c)}
+      <p>Du hast heute schonender trainiert. Wie stark waren die Beschwerden im Vergleich zum letzten Mal?</p>
+      <div class="care-fb">${Object.entries(CARE_FB_BTN).map(([v, l]) => `<button class="btn" data-action="care-fb" data-sid="${s.id}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>
+    </div>`).join('');
 }
 
 /* Bericht für den Termin (v209): Bild (Teilen/Speichern) oder Text – Zeitraum 4, 8 oder 12 Wochen */
@@ -5043,7 +5140,7 @@ function renderTraining() {
     ? `<p class="sub">${fmtDate(draft.date, true)}<br>Trag nach jedem Satz ein, was du geschafft hast${feat('tr-rir-input')
       ? ' und wie viele Wdh. noch im Tank waren' : ' und tippe an, wie er sich angefühlt hat'}. Damit gilt der Satz als erledigt.</p>`
     : `<p class="sub">${fmtDate(draft.date, true)}</p>` + entryHelpHtml() + prefatHelpHtml();
-  if (feat('tr-prog')) h += progressionCard();
+  // v416 (User 2026-11-30): kein Progressions-Knopf mehr im Training; Steigerung an/aus gibt es nur noch im Plan
 
   // Reihenfolge nur für dieses Training ändern (der Plan bleibt, wie er ist)
   if (draft.reorder) {
@@ -5070,6 +5167,7 @@ function renderTraining() {
       : `<p class="first-max-hint first-max-top">🆕 Kennenlernen: Nimm bei neuen Übungen ein Gewicht, mit dem du die Wiederholungen sicher schaffst, und sag nach jedem
         Satz, wie er sich angefühlt hat. Die App passt das Gewicht danach an.</p>`;
   }
+  h += careCardsHtml();  // v413: schonender nach „Zwickt“?
   if (typeof mobTrainingHtml === 'function' && (!swipe || cur === 0)) h += mobTrainingHtml();  // v355: Mobility vor dem Training
   const stalls = stagnationHints();
   // Supersätze (v210): Paar in einem Rahmen, Kopf mit Runde und „Heute einzeln“; beim Wischen beide auf einem Bildschirm
@@ -5082,12 +5180,21 @@ function renderTraining() {
     const pr = pairs.get(ei), ssNx = pr && ssNext(pr);
     if (pr && pr.role === 'A') h += `<div class="ss-wrap"${vis(ei) ? '' : ' hidden'}>${ssHeadHtml(pr, swipe || pr.i === [...pairs.keys()][0])}`;
     else if (!pr && raw.get(ei) && raw.get(ei).role === 'A') h += ssSoloHtml(raw.get(ei), !vis(ei));
+    // v417 (User 2026-11-30): eingeklappte Übung zeigt nur den Namen, Antippen klappt sie auf (nicht beim Wischen)
+    if (!swipe && en.fold) {
+      const done = en.sets.length && en.sets.every(isDone);
+      h += `<section class="card ex-card ex-folded tint-${ei % 4}${pr ? ' ss-card' : ''}" data-ei="${ei}">
+        <button class="ex-fold-row" data-action="ex-fold" data-ei="${ei}" aria-expanded="false" aria-label="${esc(en.name)}: aufklappen">${pr ? `<span class="ss-badge">${pr.role}</span>` : ''}<span class="ex-fold-name">${exNmHtml(en.name)}</span>${done ? '<span class="ex-fold-ok" aria-label="erledigt">✓</span>' : ''}<span class="ex-fold-chev" aria-hidden="true">▾</span></button></section>`;
+      if (pr && pr.role === 'B') h += '</div>';
+      return;
+    }
     const xfMini = exFigHtml(en.name), mini = xfMini ? `<span class="exfig-mini" aria-hidden="true">${xfMini}</span>` : '';  // v393
     h += `<section class="card ex-card tint-${ei % 4}${pr ? ' ss-card' : ''}${swipe && ei === cur && draft.slide ? ` slide-${draft.slide}` : ''}" data-ei="${ei}"${vis(ei) ? '' : ' hidden'}>
       <div class="ex-head">
         <h2>${pr ? `<span class="ss-badge" aria-label="Übung ${pr.role} im Supersatz">${pr.role}</span>` : ''}${libEntry(en.name) ? `<button class="lib-link" data-action="lib-open" data-name="${esc(en.name)}"
           aria-label="Ausführung ansehen">${mini ? `${mini}<span class="exfig-ttl">${exNmHtml(en.name)} <span class="info-dot">i</span></span>` : `${exNmHtml(en.name)} <span class="info-dot">i</span>`}</button>` : mini ? `<span class="exfig-row">${mini}<span class="exfig-ttl">${exNmHtml(en.name)}</span></span>` : exNmHtml(en.name)}</h2>
         <button class="det-btn ord-btn" data-action="reorder-toggle" data-ei="${ei}" aria-label="Reihenfolge ändern">⇅</button>
+        ${swipe ? '' : `<button class="det-btn fold-btn" data-action="ex-fold" data-ei="${ei}" aria-expanded="true" aria-label="Übung einklappen">▴</button>`}
         ${`<div class="ex-tools">
           ${feat('tr-comment') ? `<button class="icon-btn bubble ${hasComment ? 'has' : ''}" data-action="comment-toggle"
             data-ei="${ei}" aria-label="Kommentar">💬 Kommentar</button>` : ''}
@@ -5100,6 +5207,7 @@ function renderTraining() {
       </div>`;
     // v334 (User-Wunsch): Kommentar, Ersetzen, Weglassen, Supersatz, Zwickt und Video stehen wieder immer sichtbar bei der Übung, nicht mehr unter „Anpassen“
     if (en.ssOpen && !pr) h += trSsPickHtml(ei);
+    if (en.care) h += careNoteHtml(en, ei);  // v413
     if (en.added) {
       h += `<div class="added-row"><span>Heute zusätzlich</span>
         <button class="icon-btn" data-action="added-remove" data-ei="${ei}">Entfernen</button></div>`;
@@ -5196,8 +5304,10 @@ function renderTraining() {
         ? 'Verlängerung berücksichtigt: Gewicht aus dieser Woche, Wdh. und Tank wie in der aktuellen Woche'
         : en.rule === 'brake'
         ? `Vorwoche deutlich verfehlt (mind. ${MISS_REPS} Wdh. unter Plan) → weniger Gewicht, Wdh. wie geplant`
+        : en.rule === 'cycle'
+          ? 'Heute: je Satz eine Wdh. mehr als in derselben Woche im letzten Zyklus, bzw. die nächste Gewichtsstufe. Die Vorwoche bremst nur, wenn dort ein Satz deutlich verfehlt wurde'
         : en.rule === 'lower'
-          ? 'Heute: pro Satz der niedrigere Vorschlag aus beiden. Ziel: Satz 1 eine Wdh. mehr als in der Vorwoche, die übrigen Sätze bestätigen'
+          ? 'Heute: Du lagst in der Vorwoche schon über dem letzten Zyklus. Ihr Gewicht bleibt mindestens'
           : en.rule === 'week'
             ? 'Heute: begrenzt durch das 1. Training dieser Woche'
           : en.rule === 'diet'
@@ -5327,7 +5437,7 @@ const feelTargetText = t => {
 // Aufklappbare Erklärung der Knöpfe „Volumen“ und „Gewicht & Wdh.“ (where: 'today' = nur dieses Training, 'plan' = Zyklus/Wochen)
 function progHelpHtml(where) {
   const scope = where === 'today' ? 'Gilt nur für dieses Training. Der Plan bleibt, wie er ist.'
-    : 'Die Grundeinstellung gilt für den ganzen Zyklus; in der Tabelle darunter kannst du einzelne Wochen abweichend schalten (umrandet = eigene Einstellung der Woche). Im Training selbst lässt sich beides zusätzlich nur für dieses eine Training ändern.';
+    : 'Die Grundeinstellung gilt für den ganzen Zyklus; in der Tabelle darunter kannst du einzelne Wochen abweichend schalten (umrandet = eigene Einstellung der Woche).';
   return `<details class="prog-help"><summary>ⓘ Was bedeutet der Knopf?</summary>
     <p>Antippen schaltet um: <b>✓ = an</b> (die App steigert), <b>✕ = aus</b> (es bleibt, wie es ist).</p>
     <p><b>Volumen</b>: die Zahl der Sätze. <b>An:</b> Von Woche zu Woche kommen Sätze dazu, von der Intro-Woche bis zum Höhepunkt
@@ -5490,9 +5600,9 @@ function renderPlan() {
     return h + `<button class="btn center" data-action="add-day">+ Trainingstag hinzufügen</button>
       <h2>Steigerung</h2>
       <div class="card">
-        <p class="per-week-title">✋ Eigener Plan, ohne Steigerung durch die App</p>
+        <p class="per-week-title">✋ Steigerung durch die App: aus</p>
         <p class="hint">Keine Zyklen, keine Deload-Woche, keine Vorschläge für mehr Gewicht, Wiederholungen oder Sätze. Im Training stehen immer deine Werte vom letzten Mal, beim ersten Mal Sätze × Wdh. und Startgewicht aus deinem Plan.</p>
-        <button class="btn outline" data-action="plan-own-off">📈 Doch die Steigerung der App nutzen</button>
+        <button class="btn outline" data-action="plan-own-off">📈 Steigerung einschalten</button>
       </div>${overloadHtml(true)}`;
   }
   const perWeek = active.perWeek || 1;
@@ -5510,10 +5620,12 @@ function renderPlan() {
         return list.length ? `Woche 1: ${esc(wk(1))} | Woche 2: ${esc(wk(2))} …` : '';
       })()} Kommt ein Tag 2× in einer Woche dran, liegt das 2. Training nie über dem Plan des 1.</p>
     </div>` : ''}
-    <h2>Steigerung</h2>${active.ownWas ? `<div class="card">
-      <p class="per-week-title">📈 Steigerung durch die App ist an</p>
-      <p class="hint">Du hast für deinen eigenen Plan die Steigerung der App eingeschaltet. Willst du doch wieder ohne Vorgaben trainieren, schaltest du sie hier aus.</p>
-      <button class="btn outline" data-action="plan-own-on">✋ Doch ohne Steigerung der App</button></div>` : ''}${overloadHtml()}
+    <h2>Steigerung</h2><div class="card">
+      <p class="per-week-title">📈 Steigerung durch die App: an</p>
+      <p class="hint">Die App steigert Gewicht, Wiederholungen und Sätze von Woche zu Woche, mit Zyklen und Deload-Woche.
+        Schaltest du sie aus, stehen im Training einfach deine Werte vom letzten Mal, ohne Zyklen und ohne Deload.
+        Einschalten geht jederzeit wieder, dann beginnt ein neuer Zyklus mit der Intro-Woche.</p>
+      <button class="btn outline" data-action="plan-own-on">✋ Steigerung ausschalten</button></div>${overloadHtml()}
     ${periodCard(c, active)}`;
   return h;
 }
@@ -5686,7 +5798,7 @@ function progressionTable() {
       ${ci.week === w ? '<small class="hint">jetzt</small>' : ''}</td>${cell('volume')}</tr>`;
   }
   return h + `</table>
-    <p class="hint explain">Volumen = mehr Sätze von Woche zu Woche (aus: Sätze wie in der Vorwoche). Einzelne Wochen antippen, um nur dort abzuweichen (umrandet). Für ein einzelnes Training lässt es sich direkt im Training umschalten.</p>`;
+    <p class="hint explain">Volumen = mehr Sätze von Woche zu Woche (aus: Sätze wie in der Vorwoche). Einzelne Wochen antippen, um nur dort abzuweichen (umrandet).</p>`;
 }
 
 // Grenzen für die Plus/Minus-Felder einer Übung
@@ -5717,7 +5829,7 @@ function planCompare(ex, day) {
   const cmp = comparisonEntry(ex.name, day.id, ci);
   if (!cmp) return '';
   return `<p class="compare">Diese Woche (${weekLabel(ci.week)}), Vergleich mit dem letzten Zyklus:<br>
-    ${cmp.sets.map(x => fmtSet(x, ex.name)).join(' | ')}<br><b>Ziel: je Satz +${cmp.plus || 1} Wdh. bzw. nächste Gewichtsstufe. Ab Woche 2 höchstens Vorwoche mit Satz 1 +1 Wdh.</b></p>`;
+    ${cmp.sets.map(x => fmtSet(x, ex.name)).join(' | ')}<br><b>Ziel: je Satz +${cmp.plus || 1} Wdh. bzw. nächste Gewichtsstufe. Die Vorwoche bremst nur, wenn dort ein Satz deutlich verfehlt wurde.</b></p>`;
 }
 
 // Kontrolle im Plan: Sätze pro Muskelgruppe und Woche für diesen Trainingstag
@@ -6648,7 +6760,7 @@ function renderSession({ id, fresh, edit, week }) {
     return renderSessionEdit(s);
   }
   const won = fresh || [];
-  const top = (fresh ? motivAfterHtml(s) : '') + (won.length ? `<div class="card award-new">${won.map(a =>
+  const top = (fresh ? motivAfterHtml(s) : '') + careFbHtml(s) + (won.length ? `<div class="card award-new">${won.map(a =>
       `<div class="award-row"><span class="award-icon">${a.icon}</span><div><b>Neuer Erfolg: ${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>` : '') +
     (fresh ? backupAfterTrainingCard() + ssCheckCard(s) : '') +
     `<div class="stats two"><div class="stat"><span>Bewegt (Tonnage)</span><b>${fmtTons(sessionTonnage(s))}</b></div>
@@ -7055,6 +7167,32 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 417, date: '2026-11-30', items: [
+    ['Training: Übungen lassen sich einklappen, dann steht nur noch der Name da. Antippen klappt sie wieder auf, ▴ klappt sie ein. Im Menü ⋯ klappst du alle auf einmal ein oder auf.'],
+    ['Optionen: Unter „Übungen zu Beginn des Trainings“ legst du fest, ob alle Übungen aufgeklappt oder eingeklappt starten.'],
+  ] },
+  { v: 416, date: '2026-11-30', items: [
+    ['Im Training gibt es keinen Progressions-Knopf mehr. Stattdessen schaltest du im Plan unter „Steigerung“ die Steigerung durch die App für den ganzen Plan aus und wieder ein. Aus heißt: deine Werte vom letzten Mal, ohne Zyklen und Deload. Beim Einschalten beginnt ein neuer Zyklus mit der Intro-Woche.'],
+  ] },
+  { v: 415, date: '2026-11-30', items: [
+    ['Steigerung ab Woche 2: Der Vorschlag richtet sich jetzt nach derselben Woche im letzten Zyklus, je Satz eine Wdh. mehr oder die nächste Gewichtsstufe. Bisher galt der niedrigere Wert aus letztem Zyklus und Vorwoche, dadurch hing der Zyklus nach einer lockeren Intro-Woche lange hinterher. Die Vorwoche bremst nur noch, wenn dort ein Satz deutlich verfehlt wurde.'],
+  ] },
+  { v: 414, date: '2026-11-30', items: [
+    ['Zwickt: Bei der Frage vor dem Training wählst du jetzt, ob nur die Übung, bei der es gezwickt hat, schonender laufen soll oder alle Übungen dieser Muskelgruppe.'],
+  ] },
+  { v: 413, date: '2026-11-30', items: [
+    ['Zwickt: Hat beim letzten Training etwas gezwickt, fragt die App beim nächsten Training mit dieser Muskelgruppe, ob die Übungen heute schonender laufen sollen. Bei Ja werden sie 30 % leichter und langsam ausgeführt, mit Hinweis bei jeder Übung und „Doch normal“ zum Zurücknehmen. Bei Nein bleibt alles wie geplant.'],
+    ['Beschwerde-Tagebuch: Ging bei sehr alten Einträgen ohne Datum nicht auf. Behoben.'],
+    ['Nach dem schonenden Training fragt die App in der Zusammenfassung kurz, wie stark die Beschwerden waren: gar nicht mehr, schwächer, gleich stark oder stärker. Die Antwort steht im Beschwerde-Tagebuch. Max. und Steigerung bleiben vom schonenden Training unberührt.'],
+  ] },
+  { v: 412, date: '2026-11-30', items: [
+    ['Dips zählen jetzt als normale Übung statt als Grundübung.'],
+    ['Plan-Assistent: Die Reihenfolge folgt der Grundregel Grundübungen, dann normale Übungen, am Ende Assistenzübungen. Nur priorisierte Muskelgruppen stehen davor.'],
+    ['Supersätze: Grundübungen für die Beine plant die App nicht mehr von selbst als Supersatz. Von Hand kannst du sie weiter koppeln. Beim automatischen Koppeln rückt außerdem keine Übung mehr vor eine größere Übung.'],
+  ] },
+  { v: 411, date: '2026-11-30', items: [
+    ['Training: Im Menü ⋯ stand noch „Alle Übungen aufklappen“. Das hatte seit dem Wegfall von „Anpassen“ keine Wirkung mehr und ist jetzt entfernt.'],
+  ] },
   { v: 410, date: '2026-11-30', items: [
     ['Training und Plan: Die Übungsnamen sind etwas größer und heben sich deutlicher ab.'],
     ['Training: Kommentar, Ersetzen, Weglassen, Supersatz, Zwickt und Video stehen jetzt kompakt in zwei Zeilen. Zusammen mit etwas engeren Abständen passt eine Übung damit auf einen Bildschirm.'],
@@ -8042,6 +8180,9 @@ function startDay(id, readiness = { sleptWell: true, stress: false }) {
     refreshPrefat();
     if (tl.once) { delete data.timeLimit; saveData(); }
   }
+  if (data.profile && data.profile.trFold) draft.entries.forEach(en => { en.fold = true; });  // v417: Voreinstellung eingeklappt
+  const care = careFind(draft.entries);  // v413: „Zwickt“ beim letzten Training dieser Muskelgruppe → nachfragen
+  if (care.length) draft.care = care;
   saveDraft();
   go('training');
   const dur = lastDuration(day.id);
@@ -8535,7 +8676,7 @@ function holdHintHtml(en) {
 // Übung im laufenden Training neu vorschlagen (Vorermüdung, Max., Gewichtsstufe, Band, Tausch) – die aktuelle Satzzahl
 // bleibt: vom Zeitlimit gekürzte Sätze kommen nicht zurück, von Hand angehängte bleiben (Fehler bis v181: volle Plan-Sätze)
 function rebuildEntry(en, target) {
-  const keep = en.sets.length, variants = en.sets.map(variantOf);
+  const keep = en.sets.length, variants = (en.care && en.careOrig ? en.careOrig.sets : en.sets).map(variantOf);  // v413: ohne „schonend“ neu planen
   setupEntry(en, target, j => variants[Math.min(j, variants.length - 1)] || '');
   if (!keep) return;
   if (en.sets.length > keep) {
@@ -8548,6 +8689,8 @@ function rebuildEntry(en, target) {
     if (ei >= 0) recalcSets(ei);
   }
   holdApply(en, planExercise(en.name));  // v236: Halteziel in Sekunden bleibt
+  if (en.care) { delete en.care; delete en.careOrig; }
+  if (careOn(en)) careApply(en);  // v413: schonend bleibt (auch nach Ersetzen)
 }
 
 // Übung im laufenden Training gegen eine andere tauschen (Plan bleibt unverändert)
@@ -8653,6 +8796,7 @@ function saveTraining() {
   if (draft.penalty) session.readiness = draft.readiness;
   if (draft.mc) session.mc = draft.mc;  // Zyklus-Zeitfenster und gewählte Stufe (Lernen, Folgewoche)
   if (draft.timeCut) session.timeLimit = draft.timeLimit;  // auf Zeit gekürzt (Anzeige im Verlauf)
+  if (draft.care && draft.care.some(c => c.ans)) session.care = draft.care.filter(c => c.ans).map(c => ({ ...c }));  // v413
   if (draft.cycleStart) {
     // doch trainiert: ein „ausgelassen“ dieses Tages in dieser Woche entfällt
     const sk = data.roundSkips[roundKey(draft.cycleStart, draft.week)];
@@ -9654,9 +9798,9 @@ ${done ? 'Die eingetragenen Sätze dieser Übung gehen verloren. ' : ''}Im Plan 
     saveData(); render();
     toast('Steigerung eingeschaltet, es beginnt die Intro-Woche');
   },
-  'plan-own-on': () => {  // v401: Steigerung der App wieder aus (eigener Plan ohne Vorgaben)
+  'plan-own-on': () => {  // v401: Steigerung der App wieder aus (eigener Plan ohne Vorgaben); v416: für jeden Plan
     const p = activePlan();
-    if (!askOk(`„${p.name}“ wieder ohne Steigerung der App trainieren?\n\nDann gibt es keine Zyklen und keine Deload-Woche mehr. Im Training stehen wieder deine Werte vom letzten Mal. Bisherige Trainings bleiben erhalten.`)) return;
+    if (!askOk(`„${p.name}“ ohne Steigerung der App trainieren?\n\nDann gibt es keine Zyklen und keine Deload-Woche mehr. Im Training stehen wieder deine Werte vom letzten Mal. Bisherige Trainings bleiben erhalten.`)) return;
     p.own = true;
     delete p.ownWas;
     p.progression = { volume: false, load: false };
@@ -10681,6 +10825,11 @@ function appearanceCard() {
         <button class="${trSwipeOn() ? 'on' : ''}" data-action="tr-swipe" data-v="1">↔ Wischen</button></div>
       <p class="hint explain">„Untereinander“: alle Übungen auf einer Seite zum Scrollen. „Wischen“: eine Übung je Bildschirm, nach links wischen
         für die nächste Übung, nach rechts für die vorige.</p>
+      <p class="lbl">Übungen zu Beginn des Trainings</p>
+      <div class="seg two tr-foldmode"><button class="${p.trFold ? '' : 'on'}" data-action="tr-fold-def" data-v="0">▾ Aufgeklappt</button>
+        <button class="${p.trFold ? 'on' : ''}" data-action="tr-fold-def" data-v="1">▴ Eingeklappt</button></div>
+      <p class="hint explain">Eingeklappt steht von jeder Übung nur der Name da, Antippen klappt sie auf. Mit ▴ klappst du sie wieder ein,
+        im Menü ⋯ des Trainings alle auf einmal. Gilt für die Ansicht „Untereinander“, ab dem nächsten Training.</p>
     </div>`;
 }
 
@@ -11401,4 +11550,52 @@ actions['pex-opt'] = el => {
   const { id, k } = el.dataset;
   pexOpt = pexOpt && pexOpt.id === id && pexOpt.k === k ? null : { id, k };
   render();
+};
+
+// v413: Schonend nach „Zwickt“ – Antwort vor dem Training, „Doch normal“, Rückmeldung in der Zusammenfassung
+actions['care-ans'] = el => {
+  const c = draft && draft.care && draft.care[+el.dataset.k];
+  if (!c) return;
+  c.ans = el.dataset.v;
+  if (c.ans === 'yes') c.scope = el.dataset.s === 'ex' ? 'ex' : 'group';
+  if (c.ans === 'yes') draft.entries.forEach(en => { if (!en.care && careOn(en)) careApply(en); });
+  saveDraft(); render();
+  toast(c.ans === 'yes' ? '🩹 Heute schonender: 30 % weniger Gewicht, langsam' : 'Alles wie geplant');
+};
+actions['care-undo'] = el => {
+  const en = draft && draft.entries[+el.dataset.ei];
+  if (!en) return;
+  const hit = (draft.care || []).filter(c => c.ans === 'yes' && careHits(c, en));
+  hit.forEach(c => { c.ans = 'no'; });
+  draft.entries.forEach(x => { if (x.care && hit.some(c => careHits(c, x))) careUndo(x); });
+  saveDraft(); render();
+};
+actions['care-fb'] = el => {
+  const s = data.sessions.find(x => x.id === el.dataset.sid), c = s && s.care && s.care[+el.dataset.k], v = el.dataset.v;
+  if (!c || !CARE_FB[v]) return;
+  c.fb = v;
+  const z = { id: uid(), date: new Date().toISOString(), ex: c.ex, area: c.area, pain: v === 'gone' ? 0 : v === 'same' ? c.pain : null, follow: v, sid: s.id };
+  if (c.side) z.side = c.side;
+  data.painLog.push(z);
+  saveData(); render();
+  toast(v === 'more' ? '🩺 Werden die Beschwerden stärker, sprich am besten mit deiner Ärztin oder deinem Arzt.' : 'Danke, steht in deinem Beschwerde-Tagebuch');
+};
+
+// v417: Übungen im Training ein- und aufklappen, alle auf einmal (Menü ⋯), Voreinstellung (Optionen)
+actions['ex-fold'] = el => {
+  const en = draft && draft.entries[+el.dataset.ei];
+  if (!en) return;
+  en.fold = !en.fold;
+  saveDraft(); render();
+};
+actions['trm-fold-all'] = () => {
+  const fold = draft.entries.some(en => !en.fold);
+  draft.entries.forEach(en => { en.fold = fold; });
+  trMenuOpen = false;
+  saveDraft(); render(); syncTrHead();
+};
+actions['tr-fold-def'] = el => {
+  data.profile = data.profile || {};
+  data.profile.trFold = el.dataset.v === '1';
+  saveData(); render();
 };

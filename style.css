@@ -5101,3 +5101,30 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 .swipe-nav > div > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .swipe-nav .swipe-dots { margin-top: 0; }
 .pex .plan-ex-name .ex-paren { font-size: .72em; }
+
+/* v413: Schonend nach „Zwickt“ */
+.care-card { border: 1px solid color-mix(in srgb, var(--warn, #e0a030) 45%, transparent); }
+.care-card p { margin: 0 0 8px; }
+.care-card .care-ttl { font-size: 17px; font-weight: 750; }
+.care-what { font-weight: 650; }
+.care-card .row { margin-top: 6px; }
+.care-fb { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.care-fb .btn { margin: 0; min-height: 44px; }
+.care-note { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--warn, #e0a030) 14%, var(--card)); font-size: 14px; line-height: 1.35; }
+.care-note p { flex: 1; margin: 0; }
+.care-note .link-btn { flex: none; padding: 4px 2px; font-size: 14px; }
+.care-done { margin: 0 0 12px; font-size: 14.5px; color: var(--muted); }
+.care-btns { display: grid; gap: 8px; margin-top: 6px; }
+.care-btns .btn { margin: 0; min-height: 46px; justify-content: center; text-align: center; }
+
+/* v417: eingeklappte Übung im Training */
+.card.ex-card.ex-folded { padding: 0; }
+.ex-fold-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 12px 16px; border: 0; border-radius: inherit;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ex-fold-name { flex: 1; min-width: 0; font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; color: var(--accent-text); }
+:root:not([data-look]) .ex-fold-name, [data-look="plain"] .ex-fold-name { color: color-mix(in srgb, var(--accent-text) 62%, var(--text)); }
+.ex-fold-name .ex-paren { font-size: .75em; }
+.ex-fold-ok { flex: none; font-weight: 800; color: var(--success); }
+.ex-fold-chev { flex: none; font-size: 14px; color: var(--muted); }
+.det-btn.fold-btn { padding: 0 11px; font-size: 15px; }

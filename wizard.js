@@ -735,15 +735,16 @@ function buildPlanDays() {
       }
       occ[g] = o + 1;
     }
-    // Limbs (Beine + Arme ohne Rumpf): erst alle Beinübungen, dann die Arme – sonst stünden Dips vor den Kniebeugen
+    // Limbs (Beine + Arme ohne Rumpf): bei gleicher Übungsart erst die Beinübungen, dann die Arme
     const limbs = !d.groups.some(g => G_TORSO.includes(g)) && d.groups.some(g => G_LOWER.includes(g));
     const armLast = g => limbs && ['bizeps', 'trizeps', 'unterarme'].includes(g) ? 10 : 0;
     // Priorisierte Muskelgruppen zuerst (User-Wunsch 2026-11-09): ihre Übungen stehen am Anfang des Trainings, wenn man
-    // noch frisch ist – auch vor den Grundübungen anderer Muskelgruppen. Innerhalb jedes Blocks wie bisher:
-    // Grundübung vor normaler vor Isolation, an Limbs-Tagen die Arme zuletzt (im Prioritäts-Block nicht).
+    // noch frisch ist – auch vor den Grundübungen anderer Muskelgruppen. Innerhalb jedes Blocks gilt die Grundregel
+    // (v412, User 2026-11-30): Grundübungen vor normalen Übungen, am Ende die Assistenzübungen. An Limbs-Tagen stehen
+    // bei gleicher Übungsart die Arme hinter den Beinen (im Prioritäts-Block nicht).
     const order = (arr, arms) => {
       const last = g => arms ? armLast(g) : 0;
-      arr.sort((a, b) => last(a[1]) - last(b[1]) || KIND_ORDER[kindOf({ name: a[0] })] - KIND_ORDER[kindOf({ name: b[0] })]);
+      arr.sort((a, b) => KIND_ORDER[kindOf({ name: a[0] })] - KIND_ORDER[kindOf({ name: b[0] })] || last(a[1]) - last(b[1]));
       // gleiche Tage: Reihenfolge der Grundübungen rotiert (A: Bankdrücken, Kniebeugen … B: Kniebeugen, …, Bankdrücken)
       const nc = arr.findIndex(([n, g]) => last(g) || kindOf({ name: n }) !== 'compound');
       const comp = nc < 0 ? arr.length : nc;

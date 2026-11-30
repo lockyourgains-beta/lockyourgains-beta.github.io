@@ -430,7 +430,7 @@ const mobRegLabel = r => (MOB_REGIONS.find(([k]) => k === r) || [, r])[1];
 function mobComplRegs() {
   const areas = new Set(typeof currentComplaints === 'function' ? currentComplaints() || [] : []);
   const from = addDaysISO(todayISO(), -14);
-  for (const z of data.painLog || []) if (z.area && localDay(z.date) >= from) areas.add(z.area);
+  for (const z of data.painLog || []) if (z.area && z.follow !== 'gone' && localDay(z.date) >= from) areas.add(z.area);  // v413: „gar nicht mehr“ zählt nicht
   const out = new Map();
   for (const a of areas) for (const r of MOB_COMPL_REG[a] || []) out.set(r, [...(out.get(r) || []), BODY_AREAS[a].label]);
   return out;
