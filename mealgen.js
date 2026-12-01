@@ -1042,14 +1042,32 @@ const ptItems = () => (data.pantry && Array.isArray(data.pantry.items)) ? data.p
 function ptSet(items) { data.pantry = { items: [...new Set(items)], at: todayISO() }; saveData(); }
 function ptAdd(n) { if (!ptItems().includes(n)) ptSet([...ptItems(), n]); }
 
-// Zutaten zur Auswahl: alles, was in Gerichten oder als Alternative vorkommt und zu den Vorlieben passt
+// Zutaten zur Auswahl: alles, was in Gerichten oder als Alternative vorkommt, dazu die ganze Grundliste ohne Getränke und fertige
+// Gerichte. v428 (User 2026-12-01: „sehr unvollständig, man kann z. B. keine Milch oder Eier auswählen“): nicht mehr nach den
+// Vorlieben gefiltert – was man zu Hause hat, hängt nicht davon ab, was in den Plan soll (die Vorschläge halten sich weiter daran).
+const PT_SKIP = new Set(['Orangensaft', 'Apfelsaft', 'Apfelschorle', 'Cola', 'Cola zero, Light-Getränke', 'Energy-Drink', 'Bier (Pils)', 'Weizenbier',
+  'Bier, alkoholfrei', 'Wein, trocken', 'Cappuccino, Milchkaffee', 'Wasser, Tee (ungesüßt)', 'Spiegelei, in Fett gebraten', 'Schnitzel paniert, gebraten',
+  'Frikadelle', 'Gyros (Fleisch)', 'Currywurst mit Soße', 'Döner Kebab im Brot', 'Sushi (Maki)', 'Pommes frites, zubereitet', 'Bratkartoffeln', 'Pfannkuchen',
+  'Rührkuchen, Marmorkuchen', 'Käsekuchen', 'Haferbrei (Porridge) mit Milch', 'Spaghetti Bolognese', 'Lasagne', 'Pizza Margherita', 'Pizza Salami',
+  'Hamburger', 'Cheeseburger', 'Linseneintopf', 'Kartoffelsalat mit Mayonnaise', 'Kartoffelsalat mit Essig und Öl', 'Rindergulasch']);
 function ptChoices() {
-  const x = mgX(), set = new Set();
+  const set = new Set();
   for (const r of MG_RECIPES) for (const [n] of r.items) set.add(n);
   for (const l of Object.values(MG_ALT)) l.forEach(n => set.add(n));
   for (const l of Object.values(MG_SUB)) l.forEach(n => set.add(n));
-  return [...set].filter(n => !MG_STAPLE.has(n) && mgOk(n, x));
+  for (const [n] of FOOD_BASE) if (!PT_SKIP.has(n)) set.add(n);
+  return [...set].filter(n => !MG_STAPLE.has(n) && !!mgFood(n));
 }
+// v428: weitere Lebensmittel aus der App (große Liste, eigene, gescannte) über die Suche, wenn sie nicht schon zur Auswahl stehen
+function ptExtHtml(q) {
+  if (!q || q.trim().length < 2 || typeof foodSearch !== 'function') return '';
+  const items = ptItems(), choices = new Set(ptChoices());
+  const hits = foodSearch(q).filter(f => f && f.name && !choices.has(f.name) && !items.includes(foodPtName(f))).slice(0, 12);
+  if (!hits.length) return '';
+  return `<p class="lbl pt-ext-lbl">Weitere Lebensmittel aus der App</p><div class="variants pt-chips">${hits.map(f =>
+    `<button class="vchip pt-ext" data-action="pt-add-ext" data-n="${esc(foodPtName(f))}">＋ ${esc(f.name)}${f.brand ? ` <small>${esc(f.brand)}</small>` : ''}</button>`).join('')}</div>`;
+}
+const foodPtName = f => f.brand ? `${f.name} (${f.brand})` : f.name;
 // Vergleich eines Gerichts mit dem Vorrat: { r, miss: [Zutaten], alt: { Zutat: aus dem Vorrat }, used, missW }
 function ptMatch(r, have, x) {
   const its = mgItems(r);
@@ -1101,7 +1119,7 @@ function renderPantry() {
   if (!ptCat) ptCat = ptDefaultCat();
   let h = `<div class="card"><h2>🧺 Was hast du zu Hause?</h2>
       <p class="hint">Tipp an, was du zu Hause hast. Die App zeigt dir Gerichte, die du damit kochen kannst, und rechnet die Mengen passend zu deinem Tagesziel.
-        Öl und Gewürze zählen immer als da. Ähnliche Zutaten zählen mit, z. B. Putenbrust statt Hähnchenbrust.</p></div>
+        Öl und Gewürze zählen immer als da. Ähnliche Zutaten zählen mit, z. B. Putenbrust statt Hähnchenbrust. Die Gerichte richten sich nach deinen Vorlieben.</p></div>
     <div class="card pt-have"><h3>Dein Vorrat</h3>
       ${items.length ? `<div class="mg-bans">${items.slice().sort((a, b) => tr(mgShort(a)).localeCompare(tr(mgShort(b)), LOCALE())).map(n => `<button class="vchip on mg-ban-chip" data-action="pt-toggle" data-n="${esc(n)}" aria-label="Entfernen"><span>${esc(mgShort(n))}</span> ✕</button>`).join('')}</div>
         <button class="btn center pt-clear" data-action="pt-clear">Vorrat leeren</button>`
@@ -1121,7 +1139,9 @@ function renderPantry() {
             return `<button class="vchip ${items.includes(n) ? 'on' : ''}" data-action="pt-toggle" data-n="${esc(n)}" data-s="${esc(s)}" aria-pressed="${items.includes(n)}" ${q && !s.includes(q) ? 'hidden' : ''}>${esc(mgShort(n))}</button>`;
           }).join('')}</div></div>`;
       }).join('')}
-      <p class="hint nut-small pt-none" ${q && !choices.some(n => (n + ' ' + mgShort(n) + ' ' + tr(n) + ' ' + tr(mgShort(n))).toLowerCase().includes(q)) ? '' : 'hidden'}>Nichts gefunden.</p>
+      <div class="pt-ext-box">${ptExtHtml(ptQ)}</div>
+      <p class="hint nut-small pt-none" ${q && !choices.some(n => (n + ' ' + mgShort(n) + ' ' + tr(n) + ' ' + tr(mgShort(n))).toLowerCase().includes(q)) && !ptExtHtml(ptQ) ? '' : 'hidden'}>Nichts gefunden.</p>
+      <p class="hint nut-small">Nicht dabei? Tipp den Namen in die Suche, dann findest du auch Lebensmittel aus der großen Liste der App und deine eigenen.</p>
     </div>`;
   if (!items.length) return h;
   const cats = [['b', 'Frühstück'], ['m', 'Hauptgerichte'], ['s', 'Snacks']].map(([c, l]) => [c, l, ptResults(c)]);
@@ -1177,14 +1197,17 @@ fields['pt-search'] = el => {
     g.hidden = !!q && !hit;
     if (hit) any = true;
   });
+  const ext = $view.querySelector('.pt-ext-box'), eh = ptExtHtml(ptQ);  // v428: weitere Lebensmittel aus der App
+  if (ext) ext.innerHTML = eh;
   const none = $view.querySelector('.pt-none');
-  if (none) none.hidden = !q || any;
+  if (none) none.hidden = !q || any || !!eh;
 };
 
 const ptFind = id => { const m = ptMatch(MG_BY_ID.get(id), new Set(ptItems()), mgX()); return m; };
 Object.assign(actions, {
   'pt-open-view': () => { ptCat = null; ptOpenR = null; ptQ = ''; go('pantry', current.view === 'mealplan' ? { from: 'mealplan' } : {}); },
   'pt-toggle': el => { const n = el.dataset.n, it = ptItems(); ptSet(it.includes(n) ? it.filter(x => x !== n) : [...it, n]); render(); },
+  'pt-add-ext': el => { ptAdd(el.dataset.n); render(); },  // v428
   'pt-clear': () => { if (!askOk('Vorrat leeren?')) return; ptSet([]); ptOpenR = null; render(); },
   'pt-group': el => { const g = Number(el.dataset.g); ptOpenG = ptOpenG === g ? null : g; render(); },
   'pt-cat': el => { ptCat = el.dataset.c; ptOpenR = null; render(); },

@@ -248,7 +248,7 @@ nav button.active svg { stroke-width: 2.3; }
   box-shadow: none;
 }
 /* Buttons innerhalb einer Karte: graue Fläche statt eigener Karte */
-.card .btn:not(.primary):not(.danger):not(.outline):not(.center) { background: var(--fill); box-shadow: none; }
+.card .btn:not(.primary):not(.danger):not(.danger-fill):not(.outline):not(.center) { background: var(--fill); box-shadow: none; }
 .btn:active, .icon-btn:active, .stepper button:active, .vchip:active, .gchip:active, .split-opt:active,
 .plan-pick:active, .seg button:active, .chip:active { transform: scale(.97); opacity: .8; }
 
@@ -3015,7 +3015,7 @@ header .beta-badge { flex: none; margin-left: 6px; padding: 3px 8px; border-radi
 .dlg-back.show { opacity: 1; }
 .dlg {
   width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; padding: 22px 20px 18px;
-  border-radius: 24px; background: var(--card); color: var(--text); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .5);
+  border-radius: var(--radius); background: var(--card); color: var(--text); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .5);  /* v435: wie die Karten */
   transform: translateY(14px) scale(.97); transition: transform .28s cubic-bezier(.22, 1, .36, 1);
 }
 .dlg-back.show .dlg { transform: none; }
@@ -5182,3 +5182,59 @@ details.cmp-fold > .compare, details.cmp-fold > .last { margin-bottom: 0; }
 @keyframes slideInR { from { transform: translateX(-100%); opacity: .5; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .slide-in-l, .slide-in-r { animation: none; } }
 #view { overflow-x: clip; }
+
+/* v428: Vorrat – weitere Lebensmittel aus der App über die Suche */
+.pt-ext-lbl { margin: 10px 0 2px; }
+.pt-chips .vchip.pt-ext small { margin-left: 4px; font-weight: 500; opacity: .75; }
+
+/* v430: Wischen als Karussell – Vorschau der Nachbarseite bzw. des Nachbarmonats */
+.pg-ghost { position: absolute; margin: 0; box-sizing: border-box; pointer-events: none; will-change: transform; }
+.pg-ghost[hidden] { display: none; }
+
+/* v431: Ernährungspläne unter dem Ziel, Erklärtexte der Knöpfe nur nach „ⓘ Was ist was?“ */
+.nut-plans h2 { margin-bottom: 2px; }
+.nut-plans .np-why { margin: 0 0 10px; }
+.nut-plans .np-why > summary { font-size: 13.5px; color: var(--accent-text); cursor: pointer; }
+.nut-plans:not(:has(.np-why[open])) .btn.nav > small { display: none; }
+
+/* v432: Fortschrittsfotos, Einstellung „Vorschaubilder unscharf“ in derselben Schrift wie die übrigen Einstellungen */
+.ph-set-row { margin-top: 4px; }
+.ph-set-row > span { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; line-height: 1.3; }
+.ph-set-row > span small { display: block; margin-top: 2px; font-size: 14.5px; font-weight: 500; line-height: 1.35; color: var(--muted); }
+.ph-set-row > .seg.small { flex: none; margin: 0; }
+
+/* v433: Menge eintragen – gewählte Mahlzeit als eine Zeile, die ganze Auswahl erst nach „Andere Mahlzeit“ */
+.food-meal-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; padding: 0 4px;
+  font-size: 16px; font-weight: 650; }
+.food-meal-now .link-btn { flex: none; margin: 0; padding: 6px 0; font-size: 15.5px; }
+
+/* v434: einseitige Übungen – Seiten einzeln eintragen */
+.uni-box { margin: 2px 0 8px; }
+.uni-box .uni-btn { margin: 0; }
+.uni-box .uni-btn.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
+.uni-box .uni-why { margin-top: 4px; }
+.uni-box .uni-why > summary { font-size: 13.5px; color: var(--accent-text); cursor: pointer; }
+.uni-box .uni-why .nut-small { margin: 4px 0 0; }
+.uni-hint { margin: 6px 0 0; font-size: 14.5px; line-height: 1.35; color: var(--muted); }
+.ex-card .setgrid.uni, .setgrid.uni { grid-template-columns: 46px 1.1fr 1.6fr .9fr; }
+.uni-reps { display: flex; gap: 4px; min-width: 0; }
+.uni-reps input { flex: 1 1 0; width: 0; }
+.ex-card .setgrid .uni-reps input { font-size: 19px; padding: 6px 2px; }
+.uni-sum-row { margin: 6px 0 0; font-size: 15px; line-height: 1.4; }
+.uni-sum-name { display: block; font-weight: 650; }
+.uni-ex p small { display: block; margin-top: 2px; font-size: 13.5px; color: var(--muted); }
+
+/* v435 (User 2026-12-01): Rückfrage-Fenster im gewählten Design – das Fenster ist eine Karte (Rahmen, Muster, Hintergrund
+   des Designs) und die Überschrift sieht aus wie die Überschriften der Karten */
+.dlg.card { margin: 0; }
+[data-look] .dlg-btns .btn.danger-fill { background: var(--danger); color: #fff; box-shadow: none; text-shadow: none; }
+[data-look="golden"] .dlg .dlg-title { font-family: "LYG Oswald", "Arial Narrow", sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #3e2210; overflow-wrap: break-word; hyphens: auto; }
+[data-look="retro"] .dlg .dlg-title { font-size: 18px; line-height: 1.3; color: #fff; text-shadow: 0 0 12px rgba(255, 46, 151, .55); }
+[data-look="golden"] .dlg .dlg-title { font-size: 19px; line-height: 1.25; }
+[data-look="cyber"] .dlg .dlg-title { font-size: 18px; line-height: 1.3; color: #fff; text-transform: uppercase; letter-spacing: .05em; }
+[data-look="space"] .dlg .dlg-title { font-size: 14.5px; line-height: 1.45; text-transform: uppercase; letter-spacing: .06em; color: #efe6cf; }
+[data-look="dojo"] .dlg .dlg-title { font-size: 19px; line-height: 1.3; color: #1c1a18; }
+[data-look="garage"] .dlg .dlg-title { font-size: 18px; line-height: 1.3; color: #ecebe6; text-transform: uppercase; letter-spacing: .03em; font-weight: 400; }
+[data-look="aero"] .dlg .dlg-title { font-size: 19px; font-weight: 800; line-height: 1.3; color: #0a4f84; }
+[data-look="viking"] .dlg .dlg-title { font-size: 18px; line-height: 1.3; color: #ece4d2; letter-spacing: .04em; }
+[data-look="plain"] .dlg .dlg-title { font-size: 22px; line-height: 1.15; }

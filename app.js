@@ -571,9 +571,58 @@ function fmtSet(s, name) {
   // Teil-Sätze (v211): Reduktion „→ 65 × 8 → 52,5 × 6“, Myo „+ 4+4+3“
   const subs = !(s.subs || []).length ? '' : s.variant === 'myo' ? ` + ${s.subs.map(x => x.reps).join('+')}`
     : ' ' + s.subs.map(x => `→ ${x.weight != null ? `${fmtNum(x.weight)} × ` : ''}${x.reps}`).join(' ');
-  if (s.weight == null) return `${s.reps}${sec ? ' s' : ' Wdh.'}${subs}${tank}`;
+  if (s.weight == null) return `${s.reps}${sec ? ' s' : ' Wdh.'}${uniSetTxt(s)}${subs}${tank}`;
   if (s.reps == null) return `${fmtNum(s.weight)} kg`;
-  return `${fmtNum(s.weight)} kg × ${s.reps}${sec ? ' s' : ''}${subs}${tank}`;
+  return `${fmtNum(s.weight)} kg × ${s.reps}${sec ? ' s' : ''}${uniSetTxt(s)}${subs}${tank}`;
+}
+
+/* v434 (User 2026-12-01): einseitige Übungen – links und rechts getrennt eintragen (Schalter je Übung, data.profile.uniSides).
+   Beide Seiten haben dasselbe Gewicht und Ziel. Als Wiederholungen des Satzes zählt die schwächere Seite (s.reps = Minimum), danach
+   richten sich Steigerung, Vergleich und Bestwerte. Gespeichert wird zusätzlich side: [links, rechts]. */
+const UNI_RE = /einarmig|einbeinig|ausfallschritt|split[ -]?squat|lunge|kickback|step[- ]?ups?\b|konzentrationscurl|pistol|einseitig|single[- ](arm|leg)|one[- ](arm|leg)/i;
+const uniEx = name => UNI_RE.test(String(name || ''));
+const uniOn = en => !!(en && uniEx(en.name) && !en.holdSec && data.profile && data.profile.uniSides && data.profile.uniSides[nameKey(en.name)]);
+const uniSetTxt = s => s && s.side ? ` (L ${s.side[0]} | R ${s.side[1]})` : '';
+const uniPct = (l, r) => { const lo = Math.min(l, r); return lo > 0 ? Math.round((Math.max(l, r) - lo) / lo * 100) : null; };
+// letzte Trainings dieser Übung mit Seitenwerten (neuestes zuerst): Summen der Wdh. links und rechts
+function uniHist(name, n = 3) {
+  const k = nameKey(name), out = [];
+  for (const ss of sessionsNewestFirst()) {
+    const e = ss.entries.find(x => nameKey(x.name) === k), sd = e ? e.sets.filter(x => x.side) : [];
+    if (!sd.length) continue;
+    out.push({ date: ss.date, l: sd.reduce((t, x) => t + x.side[0], 0), r: sd.reduce((t, x) => t + x.side[1], 0) });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+function uniWeak(name) {
+  const h = uniHist(name, 3), l = h.reduce((t, x) => t + x.l, 0), r = h.reduce((t, x) => t + x.r, 0);
+  return !h.length || l === r ? null : l < r ? 'l' : 'r';
+}
+const UNI_SIDE = { l: 'links', r: 'rechts' };
+// Schalter mit Erklärung über den Sätzen
+function uniBoxHtml(en, ei) {
+  if (!uniEx(en.name) || en.holdSec) return '';
+  if (!uniOn(en)) return `<div class="uni-box"><button class="step-chip uni-btn" data-action="uni-toggle" data-ei="${ei}" aria-pressed="false">↔ Seiten einzeln eintragen</button>
+    <details class="uni-why"><summary>ⓘ Wozu?</summary><p class="hint nut-small">Du trägst die Wiederholungen für links und rechts getrennt ein und siehst, ob eine Seite schwächer ist.
+      Beginne dann immer mit der schwächeren Seite. Ihre Wiederholungen sind die Vorgabe für die stärkere Seite: dort genauso viele, nicht mehr.
+      Beide Seiten haben dasselbe Gewicht und dasselbe Ziel, die App steigert nach der schwächeren Seite.</p></details></div>`;
+  const wk = uniWeak(en.name);
+  return `<div class="uni-box on"><button class="step-chip uni-btn on" data-action="uni-toggle" data-ei="${ei}" aria-pressed="true">↔ Seiten einzeln: an</button>
+    <p class="uni-hint">Beginne mit der schwächeren Seite${wk ? `, zuletzt war das ${UNI_SIDE[wk]}` : ''}. Ihre Wiederholungen sind die Vorgabe für die
+      stärkere Seite: dort genauso viele, nicht mehr. Die App steigert nach der schwächeren Seite.</p></div>`;
+}
+// Nach dem Training: deutlicher Unterschied (ab 10 %) je Übung
+function uniSumHtml(ss) {
+  const rows = ss.entries.map(e => {
+    const sd = e.sets.filter(x => x.side);
+    if (!sd.length) return '';
+    const l = sd.reduce((t, x) => t + x.side[0], 0), r = sd.reduce((t, x) => t + x.side[1], 0), pct = uniPct(l, r);
+    if (pct == null || pct < 10) return '';
+    const [wk, st] = l < r ? ['links', 'rechts'] : ['rechts', 'links'];
+    return `<p class="uni-sum-row"><span class="uni-sum-name">${esc(e.name)}</span> <span>${st === 'rechts' ? 'Rechts' : 'Links'} ${pct} % mehr Wiederholungen als ${wk}. Beginne nächstes Mal ${wk} und mach ${st} genauso viele.</span></p>`;
+  }).join('');
+  return rows ? `<div class="card uni-sum"><h2>↔ Seitenvergleich</h2>${rows}</div>` : '';
 }
 
 function sessionsNewestFirst() {
@@ -632,7 +681,7 @@ function uiDialog(opts) {
       { label: okLabel, value: opts.input ? '__input' : true, primary: !opts.danger, danger: !!opts.danger }];
     const back = document.createElement('div');
     back.className = 'dlg-back';
-    back.innerHTML = `<div class="dlg" role="dialog" aria-modal="true">
+    back.innerHTML = `<div class="dlg card" role="dialog" aria-modal="true">
         ${title ? `<h2 class="dlg-title">${esc(title)}</h2>` : ''}<div class="dlg-text">${p.body}</div>
         ${opts.input ? `<input class="inp dlg-inp" type="${opts.input.type || 'text'}" autocomplete="off" value="${esc(opts.input.value || '')}" placeholder="${esc(opts.input.placeholder || '')}">` : ''}
         ${opts.copy != null ? `<textarea class="inp dlg-copy" rows="5" readonly>${esc(opts.copy)}</textarea>` : ''}
@@ -1122,6 +1171,10 @@ function stepUp(cap, w, t, k, goal, strict = false) {
 
 function setInput(field, ei, j, value) {
   const input = $view.querySelector(`[data-field="${field}"][data-ei="${ei}"][data-si="${j}"]`);
+  if (!input && field === 'tr-reps') {  // v434: Seiten einzeln – beide Felder nachziehen
+    $view.querySelectorAll(`[data-field="tr-reps-side"][data-ei="${ei}"][data-si="${j}"]`).forEach(x => { x.value = value; x.classList.remove('flash'); void x.offsetWidth; x.classList.add('flash'); });
+    return;
+  }
   if (!input) return;
   input.value = typeof isWeightInput === 'function' && isWeightInput(input) ? unitShow(value) : value;  // v303: lb
   input.classList.remove('flash');
@@ -3493,7 +3546,7 @@ function markSets(ei) {
   const en = draft.entries[ei];
   en.sets.forEach((s, si) => {
     const st = setState(s);
-    $view.querySelectorAll(`[data-field="tr-weight"][data-ei="${ei}"][data-si="${si}"], [data-field="tr-reps"][data-ei="${ei}"][data-si="${si}"]`)
+    $view.querySelectorAll(`[data-field="tr-weight"][data-ei="${ei}"][data-si="${si}"], [data-field="tr-reps"][data-ei="${ei}"][data-si="${si}"], [data-field="tr-reps-side"][data-ei="${ei}"][data-si="${si}"]`)
       .forEach(x => { x.classList.toggle('prop', st === 'prop'); x.classList.toggle('done', st === 'done'); });
     const no = $view.querySelector(`[data-setno="${ei}-${si}"]`);
     if (no) no.classList.toggle('done', st === 'done');
@@ -4451,17 +4504,22 @@ function visitsReset() { try { localStorage.removeItem(VISIT_KEY); } catch (e) {
 const explainKeep = () => !!(data.profile && data.profile.explainKeep);
 const explainId = p => p.textContent.replace(/\s+/g, ' ').trim().slice(0, 80);
 // v389 (User 2026-11-25): Jede Erklärung hat einen Umschalter und lässt sich auch sofort wieder zuklappen
-function explainFold() {
-  const auto = !explainKeep() && (visitsLoad()[visitKey(current.view, current.params)] || 0) > EXPLAIN_AFTER;
+// v430: root/vk für die Vorschau der Nachbarseite beim Wischen (vk = deren Seitenschlüssel, zählt den kommenden Besuch schon mit)
+function explainFold(root = $view, vk = null) {
+  const peek = vk != null && vk !== visitKey(current.view, current.params);
+  // v436 (User 2026-12-01): unter Optionen → Training sind alle Erklärungen gleich eingeklappt
+  const force = !peek && root === $view && current.view === 'opt' && current.params && current.params.sec === 'train';
+  const auto = !explainKeep() && (force || ((visitsLoad()[vk || visitKey(current.view, current.params)] || 0) + (peek ? 1 : 0)) > EXPLAIN_AFTER);
+  const shutS = peek ? new Set() : explainShut, openS = peek ? new Set() : explainOpen;
   let n = 0;
-  $view.querySelectorAll('.explain').forEach(p => {
-    const id = explainId(p), shut = explainShut.has(id) || (auto && !explainOpen.has(id));
+  root.querySelectorAll('.explain').forEach(p => {
+    const id = explainId(p), shut = shutS.has(id) || (auto && !openS.has(id));
     if (shut) p.classList.add('folded');
     p.insertAdjacentHTML('beforebegin', `<button class="explain-q ${shut ? '' : 'open'}" data-action="explain-show" aria-expanded="${!shut}">${EXPLAIN_BTN(!shut)}</button>`);
-    if (shut && auto && !explainShut.has(id)) n++;
+    if (shut && auto && !force && !shutS.has(id)) n++;
   });
   // v239 (User 2026-11-14): beim ersten Zuklappen einmal sagen, was passiert ist
-  if (n && !data.foldHintSeen) {
+  if (n && root === $view && !data.foldHintSeen) {
     data.foldHintSeen = true;
     saveData();
     setTimeout(() => { if ($toast.hidden) toast('Erklärungen sind ab jetzt eingeklappt, damit die Seiten übersichtlich bleiben. Tipp auf „? Erklärung“, um sie wieder zu lesen.'); }, 700);
@@ -4472,7 +4530,7 @@ function explainCard() {
   return `<div class="card"><h2>❔ Erklärtexte</h2>
       <div class="seg two"><button class="${keep ? '' : 'on'}" data-action="explain-mode" data-v="0">Einklappen</button>
         <button class="${keep ? 'on' : ''}" data-action="explain-mode" data-v="1">Immer zeigen</button></div>
-      <p class="hint">Längere Erklärungen klappen ab dem dritten Besuch einer Seite zu einem kleinen „? Erklärung“ zusammen. Antippen
+      <p class="hint explain">Längere Erklärungen klappen ab dem dritten Besuch einer Seite zu einem kleinen „? Erklärung“ zusammen. Antippen
         zeigt sie wieder. Warnungen und wichtige Hinweise bleiben immer sichtbar.</p></div>`;
 }
 
@@ -5349,7 +5407,9 @@ function renderTraining() {
     // Einfach: kein Erklärtext zur Anpassung (Fachbegriffe) – die angepassten Werte stehen direkt in den Feldern
     h += `<p class="adjust ${feat('tr-rir-input') ? '' : 'simple-off'}" data-note="${ei}" ${en.note ? '' : 'hidden'}>${esc(en.note)}</p>`;
     const rirInput = feat('tr-rir-input');
-    h += `<div class="setgrid"><span class="head">Satz</span><span class="head">kg</span><span class="head">${typeof holdHead === 'function' ? holdHead(en.name) : 'Wdh.'}</span><span class="head">${en.holdSec ? 'Ziel' : rirInput ? 'Tank' : 'Gefühl'}</span>`;
+    const uni = uniOn(en);  // v434
+    h += uniBoxHtml(en, ei);
+    h += `<div class="setgrid${uni ? ' uni' : ''}"><span class="head">Satz</span><span class="head">kg</span><span class="head">${uni ? 'Wdh. L | R' : typeof holdHead === 'function' ? holdHead(en.name) : 'Wdh.'}</span><span class="head">${en.holdSec ? 'Ziel' : rirInput ? 'Tank' : 'Gefühl'}</span>`;
     const tankHint = si => en.target && en.target.amrap && !en.target.deload ? '0' : !en.target || en.target.own ? '–' : en.target.deload || !en.target.rirSplit
       ? targetRirText(en.target).replace('mind. ', '≥') : fmtNum(rirAt(en.target, si));  // Tank je Satz (v199)
     const next = feat('tr-next') ? nextPreview(en) : [];
@@ -5370,8 +5430,10 @@ function renderTraining() {
           : `<span class="bw-cell">Körper${bodyKg != null ? `<small>${fmtNum(bodyKg)} kg</small>` : ''}</span>`)
         : `<input type="text" inputmode="decimal" autocomplete="off" placeholder="–" class="${st}"
           data-field="tr-weight" data-ei="${ei}" data-si="${si}" value="${esc(numDisp(s.weight))}">`}
-        <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="–" class="${st}"
-          data-field="tr-reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}">
+        ${uni ? `<span class="uni-reps">${['L', 'R'].map(sd => `<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="${sd}" class="${st}"
+          data-field="tr-reps-side" data-side="${sd}" data-ei="${ei}" data-si="${si}" aria-label="Satz ${si + 1} ${sd === 'L' ? 'links' : 'rechts'}" value="${esc(s['reps' + sd] != null ? s['reps' + sd] : s.reps)}">`).join('')}</span>`
+        : `<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="–" class="${st}"
+          data-field="tr-reps" data-ei="${ei}" data-si="${si}" value="${esc(s.reps)}">`}
         ${en.holdSec ? `<span class="hold-cell" data-holddiff="${ei}-${si}">${holdDiffHtml(en, ei, si)}</span>`
           : rirInput ? `<input type="text" inputmode="decimal" autocomplete="off" placeholder="${tankHint(si)}"
           class="tank" data-field="tr-rir" data-ei="${ei}" data-si="${si}" value="${esc(numDisp(s.rir))}">`
@@ -6352,6 +6414,13 @@ function renderExercise({ name }) {
   let h = weights.length
     ? `<p class="sub">Höchstes Gewicht: <b>${fmtNum(Math.max(...weights))} kg</b> | ${rows.length} Trainings</p>`
     : '';
+  const uh = uniHist(name, 5);  // v434: Seitenvergleich
+  if (uh.length) {
+    const l = uh.reduce((t, x) => t + x.l, 0), r = uh.reduce((t, x) => t + x.r, 0), pct = uniPct(l, r);
+    h += `<div class="card uni-ex"><h2>↔ Seitenvergleich</h2><p>${pct ? `${l < r ? 'Rechts' : 'Links'} im Schnitt ${pct} % mehr Wiederholungen als ${l < r ? 'links' : 'rechts'}` : 'Beide Seiten gleich stark'}
+      <small>${uh.length === 1 ? 'letztes Training' : `letzte ${uh.length} Trainings`} mit Seitenwerten</small></p>
+      ${uh.length > 1 ? `<p class="hint nut-small">Unterschied je Training, neuestes zuerst: <span>${uh.map(x => `${uniPct(x.l, x.r) || 0} %`).join(' | ')}</span></p>` : ''}</div>`;
+  }
   if (libEntry(name)) h += `<button class="link-btn lib-small" data-action="lib-open" data-name="${esc(name)}">ⓘ Ausführung ansehen</button>`;
   h += `<button class="link-btn lib-small" data-action="vid-open-list" data-name="${esc(name)}">🎥 Technik-Videos</button>`;  // v213 (media.js)
   // v203: Diagramm oben, darunter alle Einträge (früher zwei getrennte Seiten)
@@ -6688,7 +6757,7 @@ function startSessionEdit(s) {
     entries: s.entries.map(e => ({
       comment: e.comment || '',
       sets: e.sets.map(st => ({ weight: txt(st.weight), reps: txt(st.reps), rir: txt(st.rir), variant: st.variant, ...(st.subs ? { subs: st.subs } : {}),
-        ...(st.outlier ? { outlier: 1, w0: st.weight } : {}) })),
+        ...(st.outlier ? { outlier: 1, w0: st.weight } : {}), ...(st.side ? { side: st.side } : {}) })),
     })),
   };
 }
@@ -6730,7 +6799,9 @@ function saveSessionEdit() {
     const sets = e.sets
       .map((st, i) => {
         const x = { weight: parseNum(st.weight), reps: parseNum(st.reps), rir: parseNum(st.rir),
-          ...(st.variant ? { variant: st.variant } : {}), ...(st.subs && isTech(st.variant) ? { subs: st.subs } : {}) };
+          ...(st.variant ? { variant: st.variant } : {}), ...(st.subs && isTech(st.variant) ? { subs: st.subs } : {}),
+          // v434: Seitenwerte bleiben, solange die Wdh. weiter zur schwächeren Seite passen
+          ...(st.side && parseNum(st.reps) === Math.min(...st.side) ? { side: st.side } : {}) };
         // v215: Ausreißer neu prüfen – korrigiert zählt der Satz wieder; ohne Vorschlag bleibt die Markierung, solange das Gewicht gleich ist
         const pl = (orig.planned || [])[i];
         if (pl && (pl.weight > 0 || pl.reps > 0) ? setOutlier(x, pl) : st.outlier && x.weight === st.w0) x.outlier = 1;
@@ -6778,7 +6849,7 @@ function renderSession({ id, fresh, edit, week }) {
     return renderSessionEdit(s);
   }
   const won = fresh || [];
-  const top = (fresh ? motivAfterHtml(s) : '') + careFbHtml(s) + (won.length ? `<div class="card award-new">${won.map(a =>
+  const top = (fresh ? motivAfterHtml(s) : '') + careFbHtml(s) + uniSumHtml(s) + (won.length ? `<div class="card award-new">${won.map(a =>
       `<div class="award-row"><span class="award-icon">${a.icon}</span><div><b>Neuer Erfolg: ${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>` : '') +
     (fresh ? backupAfterTrainingCard() + ssCheckCard(s) : '') +
     `<div class="stats two"><div class="stat"><span>Bewegt (Tonnage)</span><b>${fmtTons(sessionTonnage(s))}</b></div>
@@ -7127,7 +7198,7 @@ const SIZES = { '': 'Normal', l: 'Groß', xl: 'Sehr groß' };
 const OPT_SECS = {
   look: { icon: '🎨', title: 'Aussehen', render: () => appearanceCard(),
     sub: () => { const p = data.profile || {}; return lookSpecial() ? LOOKS[currentLook()] : [LOOKS[currentLook()], PROFILE_COLORS[profileColor()].label, THEME_MODES[p.theme || '']].join(' | '); } },
-  train: { icon: '🏋️', title: 'Training', render: () => motivCard() + restCard() + (IS_BETA ? voiceTestCard() : '') + platesCard() + (feat('cycle-adjust') ? cycleModeCard() : '') + (typeof tourCard === 'function' ? tourCard() : '') + explainCard() + hintOffCard(),
+  train: { icon: '🏋️', title: 'Training', render: () => trViewCard() + motivCard() + restCard() + platesCard() + (feat('cycle-adjust') ? cycleModeCard() : '') + explainCard() + hintOffCard(),
     sub: () => `Motivation ${MOTIV_OPTS[motivMode()][1].toLowerCase()} | Pausen-Timer ${restCfg().off ? 'aus' : 'an'} | Langhantel ${barKg()} kg` },
   me: { icon: '👤', title: 'Profil & Ernährung', render: () => profileCard() + (typeof nutHintsCard === 'function' ? nutHintsCard() : '') + (typeof mealCfgCard === 'function' ? mealCfgCard() : '') + (typeof mcOptionsCard === 'function' ? mcOptionsCard() : ''),
     sub: () => [(data.profile || {}).name || 'Name, Geschlecht', 'Hinweise zur Ernährung', typeof mealOn === 'function' && mealOn() ? 'Mahlzeiten' : '', typeof mcAvailable === 'function' && mcAvailable() ? 'Zykluskalender' : ''].filter(Boolean).join(' | ') },
@@ -7135,7 +7206,7 @@ const OPT_SECS = {
     sub: () => `${data.sessions.length} Trainings | ${data.lastExport ? `letzte Sicherung vor ${daysSinceISO(data.lastExport)} Tag${daysSinceISO(data.lastExport) === 1 ? '' : 'en'}` : 'noch nie gesichert'}`,
     warn: () => backupDue() && data.sessions.length >= 2 },
   info: { icon: 'ℹ️', title: 'Hilfe & Info', render: () => infoSecHtml(),
-    sub: () => { const n = errLoad().length; return `Feedback | Was ist neu | Fehlerprotokoll${n ? ` (${n})` : ''} | Über die App`; } },
+    sub: () => { const n = errLoad().length; return `Feedback | Einführungen | Was ist neu | Fehlerprotokoll${n ? ` (${n})` : ''} | Über die App`; } },
 };
 function renderData() {
   const rows = Object.entries(OPT_SECS).map(([k, s]) => `<button class="btn nav opt-row ${s.warn && s.warn() ? 'warn' : ''}" data-action="opt-open" data-sec="${k}">
@@ -7147,8 +7218,9 @@ views.opt = { title: p => (OPT_SECS[p.sec] || { title: 'Optionen' }).title, tab:
   after: () => { showAppVersion(); storageInfoFill(); persistFill(); } };
 function infoSecHtml() {
   const mail = typeof LEGAL !== 'undefined' && LEGAL.email;
-  return `${mail ? `<button class="btn nav fb-btn" data-action="about-feedback">💬 Feedback geben<small>Fehler, Ideen oder Fragen per E-Mail an ${esc(LEGAL.email)}</small></button>` : ''}
-    ${whatsNewOptionsCard()}${errCard()}
+  // v436 (User 2026-12-01): nur noch ein Feedback-Knopf, im Stil der früheren Karte unter „Über die App“
+  return `${mail && typeof aboutFeedback === 'function' ? aboutFeedback() : ''}
+    ${typeof tourCard === 'function' ? tourCard() : ''}${whatsNewOptionsCard()}${errCard()}
     <button class="btn nav about-btn" data-action="about">ℹ️ Über die App<small>Gesundheitshinweis, Datenschutz, Rechte${typeof legalReady === 'function' && legalReady() ? ', Impressum' : ''}</small></button>
     <p class="hint app-version" id="app-version"></p>`;
 }
@@ -7185,6 +7257,39 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 436, date: '2026-12-01', items: [
+    ['Optionen aufgeräumt: „Feedback geben“ gibt es nur noch einmal, unter Hilfe & Info. Die Ansicht der Übungen (untereinander oder wischen, auf- oder eingeklappt) steht jetzt unter Training statt unter Aussehen, und dort sind alle Erklärungen eingeklappt. Die Einführungen schaltest du jetzt unter Hilfe & Info ein und aus.'],
+  ] },
+  { v: 435, date: '2026-12-01', items: [
+    ['Rückfragen wie „Training verwerfen?“ oder „Bitte einmal prüfen“ erscheinen jetzt im gewählten Design: gleicher Rahmen, Hintergrund, Muster und Überschriften wie die Karten der App.'],
+  ] },
+  { v: 434, date: '2026-12-01', items: [
+    ['Einseitige Übungen wie Rudern einarmig, Ausfallschritte oder Bulgarian Split Squats: Mit „↔ Seiten einzeln eintragen“ trägst du links und rechts getrennt ein. Beginne mit der schwächeren Seite, ihre Wiederholungen sind die Vorgabe für die stärkere. Beide Seiten haben dasselbe Ziel, die App steigert nach der schwächeren Seite.'],
+    ['Seitenvergleich: Im Verlauf der Übung siehst du, wie groß der Unterschied zwischen links und rechts ist. Nach dem Training erscheint ein Hinweis, wenn eine Seite 10 % oder mehr Wiederholungen geschafft hat.'],
+  ] },
+  { v: 433, date: '2026-12-01', items: [
+    ['Lebensmittel eintragen: Unter der Menge steht nur noch die Mahlzeit, die du schon gewählt hast. „Andere Mahlzeit“ zeigt bei Bedarf alle zur Auswahl.'],
+  ] },
+  { v: 432, date: '2026-12-01', items: [
+    ['Fortschrittsfotos: Die Einstellung „Vorschaubilder unscharf“ hat jetzt dieselbe Schrift und Größe wie der Rest der Karte.'],
+  ] },
+  { v: 431, date: '2026-12-01', items: [
+    ['Ernährung: Die Ernährungspläne stehen jetzt unter deinem Ernährungsziel und allem, was dazugehört.'],
+    ['Die kleinen Erklärtexte bei den Ernährungsplänen sind eingeklappt. „ⓘ Was ist was?“ zeigt sie bei Bedarf.'],
+  ] },
+  { v: 430, date: '2026-12-01', items: [
+    ['Wischen wie ein Karussell jetzt auch im Ernährungstagebuch, in der Trainingswoche, bei gespeicherten Trainings, bei den Trainingstagen im Plan, im Verlauf und beim Blättern der Kalender-Monate: Die nächste Seite kommt beim Ziehen schon mit herein.'],
+  ] },
+  { v: 429, date: '2026-12-01', items: [
+    ['Wischen im Training: Die nächste Übung kommt jetzt schon beim Ziehen von der Seite mit herein, im gleichen Maß wie die aktuelle hinausgeht, wie bei einem Karussell.'],
+  ] },
+  { v: 428, date: '2026-12-01', items: [
+    ['„Was hast du zu Hause?“: Die Auswahl ist deutlich größer, mit allen gängigen Lebensmitteln der App, z. B. auch Milch, Eier, Wurst und Säfte. Sie hängt nicht mehr von deinen Vorlieben ab, die Gerichte aber weiterhin.'],
+    ['Über die Suche fügst du jetzt auch jedes andere Lebensmittel aus der App zum Vorrat hinzu, auch deine eigenen und gescannte.'],
+  ] },
+  { v: 427, date: '2026-12-01', items: [
+    ['Wischen im Training: Du bleibst nach dem Wischen auf derselben Höhe wie vorher, statt oben bei der Übung zu landen. Mit den Pfeilen, Punkten und „Nächste Übung“ geht es weiter an den Anfang der Übung.'],
+  ] },
   { v: 426, date: '2026-12-01', items: [
     ['Training im Wischen-Modus: Die Übung folgt jetzt beim Wischen deinem Finger und gleitet beim Loslassen zur nächsten bzw. vorigen Übung, wie man es aus anderen Apps kennt. Wischt du nur ein Stück, federt sie zurück.'],
   ] },
@@ -8798,6 +8903,7 @@ function saveTraining() {
         .map(s => ({
           weight: parseNum(s.weight), reps: parseNum(s.reps), rir: parseNum(s.rir),
           ...(s.variant ? { variant: s.variant } : {}),
+          ...((l, r) => uniOn(en) && l != null && r != null ? { side: [l, r] } : {})(parseNum(s.repsL != null ? s.repsL : s.reps), parseNum(s.repsR != null ? s.repsR : s.reps)),  // v434
           ...(!en.holdSec && setOutlier({ weight: parseNum(s.weight), reps: parseNum(s.reps) }, outlierRef(en.name, (en.planned || [])[en.sets.indexOf(s)])) ? { outlier: 1 } : {}),
           ...(s.open ? { open: 1 } : {}),
           ...(isTech(s.variant) && s.subs ? { subs: s.subs.map((x, j) => ({ weight: subWeight(en, en.sets.indexOf(s), j), reps: parseNum(x.reps) }))
@@ -9595,7 +9701,8 @@ const actions = {
     $view.querySelector(`[data-typo="${el.dataset.ei}-${el.dataset.si}"]`).innerHTML = '';
   },
   'typo-fix': el => {
-    const input = $view.querySelector(`[data-field="${el.dataset.f}"][data-ei="${el.dataset.ei}"][data-si="${el.dataset.si}"]`);
+    const at = `[data-ei="${el.dataset.ei}"][data-si="${el.dataset.si}"]`;
+    const input = $view.querySelector(`[data-field="${el.dataset.f}"]${at}`) || $view.querySelector(`[data-field="${el.dataset.f}-side"]${at}`);
     if (input) { input.focus(); input.select(); }
   },
   'tr-save': () => {
@@ -9605,7 +9712,7 @@ const actions = {
     saveTraining();
   },
   'tr-cancel': () => {
-    if (!askOk('Training wirklich verwerfen? Die Eingaben gehen verloren.')) return;
+    if (!askOk('Training verwerfen?\n\nDeine Eingaben in diesem Training gehen verloren.')) return;
     draft = null; saveDraft(); go('start');
   },
 
@@ -10438,6 +10545,23 @@ const fields = {
     trLayoutSoon(+el.dataset.ei);  // v420
     saveDraft();
   },
+  // v434: Seiten einzeln – beide Felder starten mit dem Vorschlag, als Wdh. des Satzes zählt die schwächere Seite
+  'tr-reps-side': el => {
+    const s = draft.entries[el.dataset.ei].sets[el.dataset.si];
+    if (s.refR === undefined) s.refR = s.reps;
+    if (s.repsL == null) s.repsL = s.reps;
+    if (s.repsR == null) s.repsR = s.reps;
+    const was = isDone(s);
+    s['reps' + el.dataset.side] = el.value;
+    const a = parseNum(s.repsL), b = parseNum(s.repsR);
+    s.reps = a != null && b != null ? String(Math.min(a, b)) : a != null ? String(a) : b != null ? String(b) : '';
+    s.auto = false;
+    s.touched = true;
+    if (!was && isDone(s)) restStart(+el.dataset.ei, +el.dataset.si);
+    recalcSets(+el.dataset.ei, true);
+    trLayoutSoon(+el.dataset.ei);
+    saveDraft();
+  },
   // Aufwärmsätze: selbst geändert -> folgt nicht mehr automatisch dem Arbeitssatz, wird gemerkt
   'wu-weight': el => {
     const en = draft.entries[el.dataset.ei];
@@ -10511,16 +10635,18 @@ const trSwipeOn = () => !!(data.profile && data.profile.swipe);
 const trFoldDef = () => !(data.profile && data.profile.trFold === false);
 const trCur = () => Math.min(Math.max(0, draft.cur || 0), Math.max(0, draft.entries.length - 1));
 // Supersatz (v210): beide Übungen stehen auf einem Bildschirm – das Paar zählt beim Weiterwischen als eine Station
-function trGo(d, abs = null) {
+function trGo(d, abs = null, keepY = false) {  // v427: keepY = beim Wischen auf derselben Höhe bleiben
   const n = draft.entries.length, pairs = draftPairs(), now = trCur(), pn = pairs.get(now);
   const nowA = pn ? pn.i : now;
   let to = Math.min(n - 1, Math.max(0, abs != null ? abs : (pn ? (d > 0 ? pn.j : pn.i) : now) + d));
   if (pairs.get(to)) to = pairs.get(to).i;
   if (to === nowA) return;
+  const y = window.scrollY;
   draft.slide = to > nowA ? 'l' : 'r';
   draft.cur = to;
   saveDraft(); render();
   draft.slide = null;
+  if (keepY) { window.scrollTo(0, y); return; }
   const nav = $view.querySelector('.swipe-nav');
   if (nav) window.scrollTo(0, nav.getBoundingClientRect().top + window.scrollY - 70);
 }
@@ -10545,15 +10671,64 @@ function swipeNextHtml(ei) {
 // v426 (User 2026-12-01): Wischen im Training wie in anderen Apps – die Übung folgt dem Finger, beim Loslassen gleitet sie
 // hinaus (ab einem Viertel der Breite oder mit Schwung) und die nächste herein, sonst federt sie zurück. Die Richtung wird nach
 // den ersten Pixeln festgelegt, senkrechtes Scrollen bleibt normal.
-const trDrag = { on: false, done: false };
+// v429 (User 2026-12-01): wie ein Karussell – die Nachbarübung hängt direkt neben der aktuellen und kommt beim Ziehen im
+// gleichen Maß herein, wie die aktuelle hinausgeht. Sie liegt schon (versteckt) im Seiteninhalt und wird dafür nur kurz eingeblendet.
+const trDrag = { on: false, done: false, anim: false, nb: null };
+const TR_GAP = 16;
 const trStage = () => $view.querySelector('.ss-wrap:not([hidden])') || [...$view.querySelectorAll('section.ex-card:not([hidden])')].find(c => !c.closest('.ss-wrap'));
 const trCanGo = dir => {
   const n = draft.entries.length, pairs = draftPairs(), now = trCur(), pn = pairs.get(now);
   return dir > 0 ? (pn ? pn.j : now) < n - 1 : (pn ? pn.i : now) > 0;
 };
+// Nachbar-Station (Übung oder Supersatz-Rahmen) in Wischrichtung
+const trNbEl = dir => {
+  if (!trCanGo(dir)) return null;
+  const pairs = draftPairs(), now = trCur(), pn = pairs.get(now);
+  const to = dir > 0 ? (pn ? pn.j : now) + 1 : (pn ? pn.i : now) - 1, pt = pairs.get(to);
+  const sec = $view.querySelector(`section.ex-card[data-ei="${pt ? pt.i : to}"]`);
+  return sec ? (sec.closest('.ss-wrap') || sec) : null;
+};
+function trNbShow(dir) {
+  const el = trNbEl(dir), { stage, z } = trDrag;
+  if (!el) return null;
+  const shown = [el, ...el.querySelectorAll('section.ex-card')].filter(x => x.hidden);
+  shown.forEach(x => { x.hidden = false; });
+  Object.assign(el.style, { position: 'absolute', boxSizing: 'border-box', margin: '0', left: stage.offsetLeft + 'px', width: stage.offsetWidth + 'px',
+    top: stage.offsetTop + 'px', transition: 'none', willChange: 'transform', pointerEvents: 'none' });
+  // Auf derselben Höhe wie die aktuelle Übung (v427). Ist man weit unten in einer langen Übung, rückt eine kürzere Nachbarin so weit
+  // nach unten, dass sie trotzdem im Bild ist.
+  const r = (stage.offsetParent || $view).getBoundingClientRect(), vTop = (70 - r.top) / z, vBot = (innerHeight - r.top) / z, h = el.offsetHeight;
+  let top = stage.offsetTop;
+  if (top < vTop && top + h < vBot) top = Math.min(vTop, vBot - h);
+  el.style.top = top + 'px';
+  return { el, dir, shown };
+}
+function trNbHide() {
+  const nb = trDrag.nb;
+  trDrag.nb = null;
+  if (!nb) return;
+  ['position', 'boxSizing', 'margin', 'left', 'width', 'top', 'transition', 'transform', 'willChange', 'pointerEvents'].forEach(k => { nb.el.style[k] = ''; });
+  nb.shown.forEach(x => { x.hidden = true; });
+}
+function trDragReset() {
+  const s = trDrag.stage;
+  if (s) { s.style.transition = ''; s.style.transform = ''; s.style.willChange = ''; }
+  trNbHide();
+  $view.style.position = '';
+  trDrag.anim = false;
+}
+// Loslassen ohne Weiterblättern: beide federn zurück
+function trDragBack() {
+  const { stage, nb, w } = trDrag;
+  trDrag.anim = true;
+  const tr = 'transform .22s cubic-bezier(.2, .8, .2, 1)';
+  stage.style.transition = tr; stage.style.transform = 'translateX(0)';
+  if (nb) { nb.el.style.transition = tr; nb.el.style.transform = `translateX(${nb.dir * (w + TR_GAP)}px)`; }
+  setTimeout(trDragReset, 240);
+}
 document.addEventListener('touchmove', e => {
   const st = swipeStart;
-  if (!st || e.touches.length !== 1 || current.view !== 'training' || !draft || draft.reorder || !trSwipeOn()) return;
+  if (!st || trDrag.anim || e.touches.length !== 1 || current.view !== 'training' || !draft || draft.reorder || !trSwipeOn()) return;
   if (st.el && st.el.closest && st.el.closest('.table-wrap, .quick-picks, textarea, .trh-menu, #tour')) return;
   const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
   if (!trDrag.on) {
@@ -10561,49 +10736,224 @@ document.addEventListener('touchmove', e => {
     if (Math.abs(dx) <= Math.abs(dy) * 1.2) { st.axis = 'y'; return; }
     const stage = trStage();
     if (!stage) return;
-    Object.assign(trDrag, { on: true, stage, w: stage.getBoundingClientRect().width || innerWidth, pts: [] });
+    $view.style.position = 'relative';  // Bezugsrahmen für die eingeblendete Nachbarin
+    const w = stage.offsetWidth || innerWidth, z = (stage.getBoundingClientRect().width / w) || 1;  // z: Schriftgröße L/XL zoomt #view
+    Object.assign(trDrag, { on: true, stage, w, z, pts: [], nb: null });
     st.axis = 'x';
     stage.style.transition = 'none';
     stage.style.willChange = 'transform';
   }
   const dir = dx < 0 ? 1 : -1, can = trCanGo(dir);
-  const x = can ? dx : dx * 0.25;  // keine Übung mehr in diese Richtung: federnder Widerstand
+  if (!can) trNbHide();
+  else if (!trDrag.nb || trDrag.nb.dir !== dir) { trNbHide(); trDrag.nb = trNbShow(dir); }
+  const x = (can ? dx : dx * 0.25) / trDrag.z;  // keine Übung mehr in diese Richtung: federnder Widerstand
   trDrag.stage.style.transform = `translateX(${x}px)`;
-  trDrag.stage.style.opacity = String(1 - Math.min(0.25, Math.abs(x) / trDrag.w * 0.3));
+  if (trDrag.nb) trDrag.nb.el.style.transform = `translateX(${x + dir * (trDrag.w + TR_GAP)}px)`;
   trDrag.pts.push([Date.now(), dx]);
   if (trDrag.pts.length > 6) trDrag.pts.shift();
 }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!trDrag.on) return;
-  const { stage, w, pts } = trDrag;
+  const { stage, w, z, pts } = trDrag;
   trDrag.on = false;
   trDrag.done = true;
   const t = e.changedTouches[0], dx = t.clientX - (swipeStart ? swipeStart.x : t.clientX);
   const a = pts[0], b = pts[pts.length - 1], v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;  // px/ms
-  const dir = dx < 0 ? 1 : -1, go = trCanGo(dir) && (Math.abs(dx) > w * 0.25 || (Math.abs(v) > 0.45 && Math.abs(dx) > 30 && Math.sign(v) === Math.sign(dx)));
-  const end = () => { stage.style.transition = ''; stage.style.transform = ''; stage.style.opacity = ''; stage.style.willChange = ''; };
-  if (!go) {
-    stage.style.transition = 'transform .22s cubic-bezier(.2, .8, .2, 1), opacity .22s';
-    stage.style.transform = 'translateX(0)'; stage.style.opacity = '1';
-    setTimeout(end, 240);
-    return;
-  }
+  const dir = dx < 0 ? 1 : -1, go = trCanGo(dir) && (Math.abs(dx) > w * z * 0.25 || (Math.abs(v) > 0.45 && Math.abs(dx) > 30 && Math.sign(v) === Math.sign(dx)));
+  const nb = trDrag.nb && trDrag.nb.dir === dir ? trDrag.nb : null;
+  if (!go || !nb) { trDragBack(); return; }
   if (data.profile && !data.profile.swipeKnown) { data.profile.swipeKnown = true; saveData(); }
-  const ms = Math.max(90, Math.min(200, (w - Math.abs(dx)) / Math.max(Math.abs(v), 1.2)));
-  stage.style.transition = `transform ${ms}ms ease-out, opacity ${ms}ms`;
-  stage.style.transform = `translateX(${dir > 0 ? -w * 1.05 : w * 1.05}px)`;
-  stage.style.opacity = '0.4';
+  trDrag.anim = true;
+  const ms = Math.max(120, Math.min(260, (w * z - Math.abs(dx)) / Math.max(Math.abs(v), 1.2)));
+  const tr = `transform ${ms}ms cubic-bezier(.25, .8, .25, 1)`;
+  stage.style.transition = tr; stage.style.transform = `translateX(${-dir * (w + TR_GAP)}px)`;
+  nb.el.style.transition = tr; nb.el.style.transform = 'translateX(0)';
   setTimeout(() => {
-    trGo(dir);
+    const nbTop = nb.el.getBoundingClientRect().top;
+    trDrag.nb = null;  // Inhalt wird gleich neu gezeichnet
+    trGo(dir, null, true);
+    trDragReset();
     const nx = trStage();
-    if (nx) { nx.classList.remove('slide-l', 'slide-r'); void nx.offsetWidth; nx.classList.add(dir > 0 ? 'slide-in-l' : 'slide-in-r'); setTimeout(() => nx.classList.remove('slide-in-l', 'slide-in-r'), 300); }
-  }, ms);
+    if (nx) {
+      nx.classList.remove('slide-l', 'slide-r');
+      const d = nx.getBoundingClientRect().top - nbTop;  // neue Übung genau dort, wo die hereingeglittene stand
+      if (Math.abs(d) > 1) window.scrollBy(0, d);
+    }
+  }, ms + 20);
 }, { passive: true });
 document.addEventListener('touchcancel', () => {
   if (!trDrag.on) return;
   trDrag.on = false;
-  const s2 = trDrag.stage;
-  s2.style.transition = 'transform .2s'; s2.style.transform = ''; s2.style.opacity = '';
+  trDragBack();
+}, { passive: true });
+
+/* v430 (User 2026-12-01): dasselbe Karussell auf den anderen Wisch-Seiten – Ernährungstagebuch (Tage), Trainingswoche,
+   gespeicherte Trainings, Trainingstage im Plan, Verlauf-Bereiche und Kalender-Monate. Die Nachbarseite wird dafür vorab als
+   Vorschau gezeichnet (ohne etwas zu ändern) und gleitet neben der aktuellen herein; erst beim Loslassen wird wirklich geblättert. */
+const pgDrag = { on: false, anim: false, now: false, g: {} };
+function pgPeek(view, params, prep) {
+  const keep = current, undo = prep ? prep() : null;
+  try { current = { view, params }; return { html: views[view].render(params), vk: visitKey(view, params) }; }
+  finally { current = keep; if (undo) undo(); }
+}
+// Nachbarin in Richtung dir: { html, vk } | null (Ende erreicht); undefined = auf dieser Seite gibt es kein Karussell
+function pgNeighbor(dir, cal) {
+  const v = current.view, p = current.params;
+  if (cal) {
+    const b = cal.querySelector(`[data-action="cal-nav"][data-d="${dir}"]`);
+    if (!b || b.disabled) return null;
+    const k = b.dataset.k, st = calGet(k), keep = { month: st.month, sel: st.sel };
+    const pk = pgPeek(v, p, () => {
+      const [y, m] = st.month.split('-').map(Number);
+      st.month = new Date(y, m - 1 + dir, 1, 12).toLocaleDateString('sv-SE').slice(0, 7); st.sel = null;
+      return () => Object.assign(st, keep);
+    });
+    const t = document.createElement('template'); t.innerHTML = pk.html;
+    const nb = [...t.content.querySelectorAll('[data-action="cal-nav"]')].find(x => x.dataset.k === k), nc = nb && nb.closest('.cal');
+    return nc ? { html: nc.outerHTML, vk: null } : null;
+  }
+  if (v === 'food') {
+    const date = addDaysISO(p.date || todayISO(), dir);
+    return date > todayISO() ? null : pgPeek('food', { date });
+  }
+  if (v === 'week') { const all = allRounds(), to = all[all.indexOf(p.key) + dir]; return to ? pgPeek('week', { key: to }) : null; }
+  if (v === 'session' && !p.edit && !p.week) {
+    const list = [...data.sessions].sort((a, b) => a.date.localeCompare(b.date)), to = list[list.findIndex(x => x.id === p.id) + dir];
+    return to ? pgPeek('session', { id: to.id }) : null;
+  }
+  if (v === 'day') { const i = data.days.findIndex(d => d.id === p.id), to = data.days[i + dir]; return i >= 0 && to ? pgPeek('day', { id: to.id }) : null; }
+  if ((v === 'charts' || v === 'history') && typeof HIST_SECS !== 'undefined') {
+    const tabs = [...$view.querySelectorAll('.hist-seg [data-action="hist-sec"]')], i = tabs.findIndex(b => b.classList.contains('on')), to = tabs[i + dir];
+    if (i < 0 || !to) return null;
+    const s = HIST_SECS.some(([k]) => k === to.dataset.k) ? to.dataset.k : 'cal';
+    return pgPeek(s === 'cal' ? 'history' : 'charts', {}, () => {  // wie goHist (charts.js), nur vorübergehend
+      const cs = { ...chartState }, prof = data.profile = data.profile || {}, tab = prof.histTab;
+      chartState.withDeload = !!prof.chartDeload;
+      prof.histTab = s;
+      Object.assign(chartState, { sel: null, end: null });
+      if (s === 'stats') { if (!statTabs().some(([m]) => m === chartState.mode)) chartState.mode = (statTabs()[0] || ['cardio'])[0]; }
+      else if (s !== 'cal') chartState.mode = s;
+      return () => { Object.assign(chartState, cs); prof.histTab = tab; };
+    });
+  }
+  return undefined;
+}
+const pgCanDrag = cal => !!cal || ['food', 'week', 'day', 'charts', 'history'].includes(current.view) || (current.view === 'session' && !current.params.edit && !current.params.week);
+// Vorschau-Element in #view: ganze Seite (oben dort, wo die Seite nach dem Blättern beginnt) oder nur der Kalender an seiner Stelle
+function pgGhost(dir) {
+  const d = pgDrag;
+  let nb;
+  try { nb = pgNeighbor(dir, d.cal); } catch (e) { nb = null; }
+  if (!nb) return null;
+  const g = document.createElement('div');
+  g.className = 'pg-ghost';
+  g.setAttribute('aria-hidden', 'true'); g.inert = true;
+  g.innerHTML = nb.html;
+  if (d.cal && g.firstElementChild) g.firstElementChild.style.margin = '0';
+  g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  if (!d.cal) explainFold(g, nb.vk);
+  const cs = getComputedStyle($view);
+  Object.assign(g.style, d.cal
+    ? { left: d.box.left + 'px', top: d.box.top + 'px', width: d.box.width + 'px' }
+    : { left: '0', top: (scrollY / d.z) + 'px', width: $view.clientWidth + 'px', paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, paddingTop: cs.paddingTop });
+  $view.appendChild(g);
+  try { if (typeof i18nApply === 'function') i18nApply(g); } catch (e) { /* Vorschau bleibt deutsch */ }
+  return { el: g, dir };
+}
+function pgSet(x) {  // x in Bildpunkten von #view
+  const d = pgDrag, tf = `translateX(${x}px)`;
+  d.stage.forEach(el => { el.style.transform = tf; });
+  if (d.nb) d.nb.el.style.transform = `translateX(${x + d.nb.dir * (d.w + d.gap)}px)`;
+}
+function pgReset() {
+  const d = pgDrag;
+  (d.stage || []).forEach(el => { el.style.transition = ''; el.style.transform = ''; el.style.willChange = ''; });
+  Object.values(d.g || {}).forEach(g => { if (g) g.el.remove(); });
+  d.g = {}; d.nb = null;
+  $view.style.position = '';
+  d.anim = false;
+}
+document.addEventListener('touchmove', e => {
+  const st = swipeStart, d = pgDrag;
+  if (!st || d.anim || trDrag.on || e.touches.length !== 1 || current.view === 'training') return;
+  if (document.querySelector('.welcome, #tour') || !st.el || !st.el.closest) return;
+  if (st.el.closest('.table-wrap, .quick-picks, textarea, input, select, #chart-area, .chart-area, .pg-ghost')) return;
+  const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+  if (!d.on) {
+    if (st.axis === 'y' || Math.hypot(dx, dy) < 10) return;
+    if (Math.abs(dx) <= Math.abs(dy) * 1.2) { st.axis = 'y'; return; }
+    const cal = st.el.closest('.cal');
+    if (!pgCanDrag(cal)) return;
+    st.axis = 'x';
+    $view.style.position = 'relative';
+    const vr = $view.getBoundingClientRect(), z = (vr.width / $view.offsetWidth) || 1;
+    let stage, box = null;
+    if (cal) {
+      const r = cal.getBoundingClientRect();
+      box = { left: (r.left - vr.left) / z, top: (r.top - vr.top) / z, width: r.width / z };
+      stage = [cal];
+    } else stage = [...$view.children];
+    Object.assign(d, { on: true, cal, stage, box, z, w: cal ? box.width : $view.clientWidth, gap: cal ? TR_GAP : 0, pts: [], nb: null, g: {} });
+    stage.forEach(el => { el.style.transition = 'none'; el.style.willChange = 'transform'; });
+  }
+  const dir = dx < 0 ? 1 : -1;
+  if (!d.nb || d.nb.dir !== dir) {  // Vorschau je Richtung nur einmal zeichnen, beim Richtungswechsel nur umschalten
+    if (d.nb) d.nb.el.hidden = true;
+    if (!(dir in d.g)) d.g[dir] = pgGhost(dir);
+    d.nb = d.g[dir];
+    if (d.nb) d.nb.el.hidden = false;
+  }
+  const x = (d.nb ? dx : dx * 0.25) / d.z;  // am Ende: federnder Widerstand
+  pgSet(x);
+  d.pts.push([Date.now(), dx]);
+  if (d.pts.length > 6) d.pts.shift();
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  const d = pgDrag;
+  if (!d.on) return;
+  d.on = false;
+  trDrag.done = true;  // das allgemeine Wischen unten nicht noch einmal auslösen
+  const t = e.changedTouches[0], dx = t.clientX - (swipeStart ? swipeStart.x : t.clientX);
+  const a = d.pts[0], b = d.pts[d.pts.length - 1], v = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+  const dir = dx < 0 ? 1 : -1, nb = d.nb && d.nb.dir === dir ? d.nb : null;
+  const flick = Math.abs(v) > 0.45 && Math.abs(dx) > 30 && Math.sign(v) === Math.sign(dx), far = Math.abs(dx) > d.w * d.z * 0.25;
+  const click = sel => { const el = $view.querySelector(sel); if (el && !el.disabled) { el.click(); return true; } return false; };
+  d.anim = true;
+  if (!nb || !(far || flick)) {  // zurückfedern
+    const tr = 'transform .22s cubic-bezier(.2, .8, .2, 1)';
+    d.stage.forEach(el => { el.style.transition = tr; });
+    if (d.nb) d.nb.el.style.transition = tr;
+    pgSet(0);
+    setTimeout(pgReset, 240);
+    // am Ende angekommen: wie bisher kurz sagen, warum es nicht weitergeht
+    if (!nb && Math.abs(dx) > 60) {
+      if (current.view === 'food' && dir > 0) toast('Das ist heute. Nach rechts wischen zeigt die Tage davor.');
+      else if (!d.cal) swipeView(dir, click);
+    }
+    return;
+  }
+  const ms = Math.max(140, Math.min(280, (d.w * d.z - Math.abs(dx)) / Math.max(Math.abs(v), 1.2)));
+  const tr = `transform ${ms}ms cubic-bezier(.25, .8, .25, 1)`;
+  d.stage.forEach(el => { el.style.transition = tr; });
+  nb.el.style.transition = tr;
+  d.stage.forEach(el => { el.style.transform = `translateX(${-dir * (d.w + d.gap)}px)`; });
+  nb.el.style.transform = 'translateX(0)';
+  setTimeout(() => {
+    const cal = d.cal, y = scrollY;
+    pgDrag.now = true;  // z. B. kein zusätzliches Hereingleiten im Tagebuch (foodSlide)
+    try {
+      if (cal) { const btn = cal.querySelector(`[data-action="cal-nav"][data-d="${dir}"]`); if (btn) btn.click(); window.scrollTo(0, y); }
+      else swipeView(dir, click);
+    } finally { pgDrag.now = false; pgReset(); }
+  }, ms + 20);
+}, { passive: true });
+document.addEventListener('touchcancel', () => {
+  const d = pgDrag;
+  if (!d.on) return;
+  d.on = false; d.anim = true;
+  d.stage.forEach(el => { el.style.transition = 'transform .2s'; });
+  pgSet(0);
+  setTimeout(pgReset, 220);
 }, { passive: true });
 let swipeStart = null;
 document.addEventListener('touchstart', e => {
@@ -10641,7 +10991,7 @@ function swipeView(dir, click) {
     if (draft && !draft.reorder && trSwipeOn()) {
       // einmal gewischt = verstanden: der Hinweis „Wischen: nach links …“ verschwindet (User-Wunsch 2026-11-09)
       if (data.profile && !data.profile.swipeKnown) { data.profile.swipeKnown = true; saveData(); }
-      trGo(dir);
+      trGo(dir, null, true);
     }
     return;
   }
@@ -10730,7 +11080,7 @@ document.addEventListener('change', e => {
     return;
   }
   if (e.target.dataset && e.target.dataset.field === 'tr-max') { applyTrainingMax(e.target); return; }
-  if (e.target.dataset && (e.target.dataset.field === 'tr-weight' || e.target.dataset.field === 'tr-reps') && draft) {
+  if (e.target.dataset && (e.target.dataset.field === 'tr-weight' || e.target.dataset.field === 'tr-reps' || e.target.dataset.field === 'tr-reps-side') && draft) {
     const { ei, si } = e.target.dataset, box = $view.querySelector(`[data-typo="${ei}-${si}"]`);
     keepPos(e.target, () => {
       trLayoutSoon(+ei, true);  // v420: Aufwärmen, Scheiben, Hinweis jetzt nachziehen
@@ -10968,7 +11318,13 @@ function appearanceCard() {
         „Hell“ und „Dunkel“ gelten immer. Jede Farbwelt gibt es in beiden Varianten.</p>`}
       <p class="lbl">Spezial</p>
       <div class="variants look-pick look-special">${Object.entries(LOOKS).filter(([k]) => lookSpecial(k)).map(look).join('')}</div>
-      <p class="lbl">Übungen im Training</p>
+    </div>`;
+}
+
+// v436 (User 2026-12-01): Darstellung der Übungen im Training steht unter Optionen → Training (vorher bei „Aussehen“)
+function trViewCard() {
+  return `<div class="card tr-view-card"><h2>Übungen im Training</h2>
+      <p class="lbl">Ansicht</p>
       <div class="seg two tr-viewmode"><button class="${trSwipeOn() ? '' : 'on'}" data-action="tr-swipe" data-v="0">↕ Untereinander</button>
         <button class="${trSwipeOn() ? 'on' : ''}" data-action="tr-swipe" data-v="1">↔ Wischen</button></div>
       <p class="hint explain">„Untereinander“: alle Übungen auf einer Seite zum Scrollen. „Wischen“: eine Übung je Bildschirm, nach links wischen
@@ -11786,4 +12142,18 @@ actions['trm-fold-def'] = () => {
   trMenuOpen = false;
   saveData(); syncTrHead();
   toast(data.profile.trFold ? 'Ab dem nächsten Training starten die Übungen eingeklappt' : 'Ab dem nächsten Training starten die Übungen aufgeklappt');
+};
+
+// v434: Seiten einzeln an/aus (gilt für die Übung, auch in künftigen Trainings)
+actions['uni-toggle'] = el => {
+  const en = draft && draft.entries[+el.dataset.ei];
+  if (!en) return;
+  data.profile = data.profile || {};
+  const m = data.profile.uniSides = data.profile.uniSides || {}, k = nameKey(en.name);
+  if (m[k]) delete m[k]; else m[k] = true;
+  saveData();
+  const top = el.getBoundingClientRect().top;
+  render();
+  const nb = $view.querySelector(`[data-action="uni-toggle"][data-ei="${el.dataset.ei}"]`);
+  if (nb) { const d = nb.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); }
 };

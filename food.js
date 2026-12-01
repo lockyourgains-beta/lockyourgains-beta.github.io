@@ -1521,8 +1521,12 @@ function renderFoodAmt(p) {
       <div class="variants food-chips">${chips.map(([l, v]) => `<button class="vchip ${g === v ? 'on' : ''}" data-action="food-g-set" data-g="${v}">${l}</button>`).join('')}</div>
       <div id="food-sum">${foodAmtSumFor(f, g)}</div>
     </div>
-    <div class="variants food-meals">${dayMealKeys([{ meal: foodAmt.meal }]).map(k => { const [icon, label] = mealInfo(k);
-      return `<button class="vchip ${foodAmt.meal === k ? 'on' : ''}" data-action="food-meal" data-k="${k}">${icon} ${label}</button>`; }).join('')}</div>
+    ${(e || MEALS[p.meal]) && !foodAmt.mealOpen
+      // v433 (User 2026-12-01): Die Mahlzeit ist schon gewählt (über „＋“ bei der Mahlzeit bzw. beim Ändern eines Eintrags), daher nur
+      // eine Zeile mit „ändern“; die ganze Auswahl nur, wenn noch keine Mahlzeit feststeht
+      ? (([icon, label]) => `<div class="food-meal-now"><span>${icon} ${label}</span><button class="link-btn" data-action="food-meal-chg">Andere Mahlzeit</button></div>`)(mealInfo(foodAmt.meal))
+      : `<div class="variants food-meals">${dayMealKeys([{ meal: foodAmt.meal }]).map(k => { const [icon, label] = mealInfo(k);
+      return `<button class="vchip ${foodAmt.meal === k ? 'on' : ''}" data-action="food-meal" data-k="${k}">${icon} ${label}</button>`; }).join('')}</div>`}
     <button class="btn primary" data-action="food-save">${e ? '✔ Speichern' : '＋ Hinzufügen'}</button>
     <div class="row food-amt-more">
       <button class="btn" data-action="food-fav">${f.fav ? '⭐ Favorit' : '☆ Als Favorit merken'}</button>
@@ -1627,7 +1631,8 @@ Object.assign(actions, {
     foodAmt.g = el.dataset.g;
     render();
   },
-  'food-meal': el => { foodAmt.meal = el.dataset.k; render(); },
+  'food-meal': el => { foodAmt.meal = el.dataset.k; foodAmt.mealOpen = false; render(); },
+  'food-meal-chg': () => { foodAmt.mealOpen = true; render(); },  // v433
   'food-save': () => {
     const p = current.params;
     const { e, f } = foodAmtFood(p);
@@ -2074,46 +2079,15 @@ actions['food-stats-shift'] = el => {
 };
 
 /* ----- v333 (User): Wischen im Tagebuch sichtbar machen ----------
-   Die Tageswahl selbst macht swipeView (app.js) über die Pfeil-Knöpfe. Hier folgt die Seite dem Finger, der neue Tag gleitet
-   herein (auch bei den Pfeilen), und am heutigen Tag federt sie zurück, mit kurzem Hinweis. */
+   Die Tageswahl selbst macht swipeView (app.js) über die Pfeil-Knöpfe; bei den Pfeilen gleitet der neue Tag herein. */
 function foodSlide(dir) {
+  if (pgDrag.now) return;  // v430: beim Wischen ist der neue Tag schon hereingeglitten
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   $view.classList.remove('food-slide-l', 'food-slide-r');
   void $view.offsetWidth;  // Animation neu starten
   $view.classList.add(dir > 0 ? 'food-slide-l' : 'food-slide-r');
 }
-let foodDrag = null;
-document.addEventListener('touchstart', e => {
-  foodDrag = null;
-  if (current.view !== 'food' || e.touches.length !== 1 || document.querySelector('.welcome, #tour')) return;
-  if (e.target.closest && e.target.closest('textarea, input, select, .table-wrap, .quick-picks')) return;
-  const t = e.touches[0];
-  foodDrag = { x: t.clientX, y: t.clientY, on: false, date: current.params.date || todayISO(), dx: 0 };
-}, { passive: true });
-document.addEventListener('touchmove', e => {
-  const d = foodDrag;
-  if (!d || current.view !== 'food') return;
-  const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
-  if (!d.on) {
-    if (Math.abs(dx) > 12 && Math.abs(dx) > 1.5 * Math.abs(dy)) d.on = true;
-    else { if (Math.abs(dy) > 12) foodDrag = null; return; }
-  }
-  d.dx = dx;
-  const end = dx < 0 && d.date >= todayISO();  // heute: weiter geht es nicht, nur leicht nachgeben
-  $view.style.transition = 'none';
-  $view.style.transform = `translateX(${Math.round(dx * (end ? 0.15 : 0.45))}px)`;
-}, { passive: true });
-const foodDragEnd = () => {
-  const d = foodDrag;
-  foodDrag = null;
-  if (!d || !d.on) return;
-  const moved = (current.params.date || todayISO()) !== d.date;
-  $view.style.transition = moved ? 'none' : 'transform .2s ease';
-  $view.style.transform = '';
-  if (!moved && d.dx < -60 && d.date >= todayISO()) toast('Das ist heute. Nach rechts wischen zeigt die Tage davor.');
-};
-document.addEventListener('touchend', foodDragEnd, { passive: true });
-document.addEventListener('touchcancel', foodDragEnd, { passive: true });
+// v430: Mitziehen mit dem Finger macht jetzt das Karussell in app.js (pgDrag) für alle Wisch-Seiten
 
 // v407: Säulen abfahren – Auswahl merken, damit sie beim nächsten Zeichnen bleibt
 scrubHooks.food = (i, svg) => { foodBarSel = { key: svg.dataset.k, i }; };

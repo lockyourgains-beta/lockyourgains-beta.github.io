@@ -1578,11 +1578,11 @@ function renderNutrition() {
   const kg = nutWeight();
   // v218 (User): Ernährungstagebuch ganz oben
   const planOn = typeof nutPlanActive === 'function' && nutPlanActive();
-  // v340 (User): Ernährungspläne (erstellen lassen, eigenen übernehmen) direkt unter „Essen eintragen“
+  // v340 (User): Ernährungspläne (erstellen lassen, eigenen übernehmen); v431 (User 2026-12-01): unter dem Ernährungsziel und allem,
+  // was dazugehört, die kleinen Erklärtexte der Knöpfe nur auf Wunsch („ⓘ Was ist was?“)
   const plans = (typeof mgOpenBtn === 'function' ? mgOpenBtn() : '') + (typeof ptOpenBtn === 'function' ? ptOpenBtn() : '') + (planOn ? '' : NP_OPEN_BTN);
   let h = (typeof foodTopCard === 'function' ? foodTopCard() : '')
     + '{{BW}}'  // v369 (User): Körpergewicht direkt unter „Essen eintragen“
-    + (plans ? `<div class="card nut-plans"><h2>Ernährungspläne</h2>${plans}</div>` : '')
     + (nutIntakeForm ? `<div class="card nut-intake-edit">${nutIntakeFormHtml()}</div>` : '')  // v243: „Von Hand“ aus „Die letzten Tage“
     + (typeof foodOpenCard === 'function' ? foodOpenCard() : '') + (typeof mcCard === 'function' ? mcCard() : '');
   // Grundlagen-Karte ganz oben (mit dem Tagesziel für die persönliche Ballaststoff-Menge, falls bekannt)
@@ -1635,13 +1635,15 @@ function renderNutrition() {
         (typeof mcAvailable === 'function' && mcAvailable() && !mcOn()
           ? '<button class="btn nav" data-action="mc-onoff" data-v="1">🌸 Zykluskalender einschalten<small>Freiwillig: Periode eintragen, Phasen sehen, Wassertage beim Gewicht herausrechnen</small></button>' : '')
         + (feat('nut-explain') ? nutExplain(n, c, kg).replace('class="card nut-help"', 'class="nut-help nut-more-row"') : ''))}
-      <p class="hint nut-small nut-disclaimer">Alle Werte sind Richtwerte für gesunde Erwachsene. Bei Vorerkrankungen, in
+      {{PLANS}}<p class="hint nut-small nut-disclaimer">Alle Werte sind Richtwerte für gesunde Erwachsene. Bei Vorerkrankungen, in
         Schwangerschaft und Stillzeit oder bei Essstörungen bitte vorher ärztlich abklären.</p>`;
   }
   // Ernährungstagebuch (und darunter Plan-Import) auch ohne fertig eingerichtete Phase erreichbar
   // v340: der Knopf „Eigenen Ernährungsplan übernehmen“ steht immer oben in „Ernährungspläne“
   // Nur ein Health-Knopf: steht in „Heute gegessen“; ohne diese Karte (Ernährung nicht eingerichtet) hier beim Gewicht
   h = h.replace('{{BW}}', () => bwBlock());
+  const plansCard = plans ? `<div class="card nut-plans"><h2>Ernährungspläne</h2><details class="np-why"><summary>ⓘ Was ist was?</summary></details>${plans}</div>` : '';
+  h = h.includes('{{PLANS}}') ? h.replace('{{PLANS}}', () => plansCard) : h + plansCard;  // vor dem Hinweis „Alle Werte sind Richtwerte …“
   if (typeof photoBtnHtml === 'function') h += photoBtnHtml();  // Fortschrittsfotos (v213, media.js)
   if (typeof measBtnHtml === 'function') h += measBtnHtml();  // Körpermaße nur beiläufig (v207, User-Wunsch)
   h += nutBasicsCard(dayKcal, kg != null ? kg : currentBodyweight());

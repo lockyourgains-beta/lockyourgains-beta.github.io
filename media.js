@@ -205,10 +205,10 @@ function renderPhotos() {
       ${cfg.blur ? '<p class="hint">Vorschaubilder sind unscharf. Einmal antippen zeigt sie, zweimal öffnet das Foto.</p>' : ''}`;
   }
   h += `<div class="card"><h2>Einstellungen und Sicherung</h2>
-    <div class="row"><span>Vorschaubilder unscharf<small>falls jemand anderes auf dein Handy schaut</small></span>
+    <div class="row ph-set-row"><span>Vorschaubilder unscharf<small>falls jemand anderes auf dein Handy schaut</small></span>
       <div class="seg two small"><button class="${cfg.blur ? 'on' : ''}" data-action="ph-blur" data-v="1">Ja</button>
         <button class="${cfg.blur ? '' : 'on'}" data-action="ph-blur" data-v="0">Nein</button></div></div>
-    <p class="hint">Deine Fotos sind <b>nicht</b> in der normalen Sicherung. Sichere sie hier als eigene Datei oder speichere einzelne Fotos
+    <p class="hint">Deine Fotos sind nicht in der normalen Sicherung. Sichere sie hier als eigene Datei oder speichere einzelne Fotos
       über „In Fotos speichern“ in deiner Galerie.</p>
     ${phZip ? `<button class="btn primary" data-action="ph-zip-send">📤 Foto-Sicherung speichern (${mbText(phZip.size)})</button>`
       : `<button class="btn" data-action="ph-export" ${phCache.length ? '' : 'disabled'}>💾 Fotos sichern</button>`}

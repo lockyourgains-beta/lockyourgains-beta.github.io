@@ -92,7 +92,7 @@ function aboutFeedback() {
   return `<div class="card"><h2>💬 Feedback</h2>
     <p class="hint">Etwas unklar, ein Fehler oder eine Idee? Schreib uns, jede Rückmeldung hilft, die App besser zu machen.</p>
     <button class="btn primary" data-action="about-feedback">Feedback schreiben</button>
-    <p class="hint fb-addr">Öffnet dein Mailprogramm. Klappt das nicht, schreib direkt an <b>${esc(LEGAL.email)}</b>.</p></div>`;
+    <p class="hint fb-addr">Öffnet dein Mailprogramm. Klappt das nicht, schreib direkt an ${esc(LEGAL.email)}.</p></div>`;
 }
 // Feedback-Mail (v221): Betreff, Version, Modus, Gerät; Fehlerprotokoll nur auf Wunsch. Gesendet wird erst im Mailprogramm.
 async function feedbackMail(beta = false) {
@@ -121,7 +121,6 @@ function renderAbout() {
       <p class="hint">Deine App für Training und Ernährung: Sie schlägt dir für jeden Satz Gewicht und Wiederholungen vor, lernt aus jedem Training
         und plant Zyklen mit Erholungswochen. Dazu kommen dein Kalorienziel, das Ernährungstagebuch und auf Wunsch ein Phasenplan.</p>
       <p class="hint app-version" id="app-version"></p></div>
-    ${aboutFeedback()}
     <details class="card about-sec" open><summary><b>⚕️ Gesundheitshinweis</b></summary>${healthListHtml()}</details>
     <details class="card about-sec"><summary><b>🔒 Datenschutz</b></summary>${aboutDatenschutz()}</details>
     ${aboutImpressum()}
