@@ -236,8 +236,39 @@ const MG_MAX = { 'Kartoffeln, gekocht': 500, 'Süßkartoffel': 500, 'Gnocchi': 4
 function mgPrefs() {
   const p = data.mealPrefs || {};
   return { diet: MG_DIET_X[p.diet] != null ? p.diet : 'all', no: Array.isArray(p.no) ? p.no : [], ban: Array.isArray(p.ban) ? p.ban : [],
-    fav: Array.isArray(p.fav) ? p.fav : [], repl: p.repl && typeof p.repl === 'object' ? p.repl : {} };
+    fav: Array.isArray(p.fav) ? p.fav : [], repl: p.repl && typeof p.repl === 'object' ? p.repl : {}, like: Array.isArray(p.like) ? p.like : [] };
 }
+/* v438 (User 2026-12-01): „Deine Lieblingsrezepte“ – eigene Rezepte (data.myRecipes) laufen wie die eingebauten Gerichte durch
+   Plan, Tauschen, Inspiration und Vorrat. Zutaten dürfen jedes Lebensmittel der App sein (Grundliste, große Liste, eigene, gescannte);
+   was nicht in der Grundliste steht, kennt die Rechnung über MG_EXT (Anzeigename → Lebensmittel). Die Rolle beim Umrechnen (Eiweiß-,
+   Kohlenhydrat-, Fettquelle oder fest) bestimmt die App aus den Nährwerten. Eigene Rezepte und Gerichte mit 👍 kommen öfter vor. */
+const MG_EXT = new Map();
+let mgOwnVer = 0, mgOwnDone = -1, mgOwnRef = null;
+const mgOwnList = () => Array.isArray(data.myRecipes) ? data.myRecipes : [];
+function mgRoleOf(n) {
+  const f = mgFood(n);
+  if (!f) return 'X';
+  const [k, p, c, fa] = f.per.map(v => v || 0);
+  if (k < 60) return 'X';  // Gemüse, Gewürze, Getränke ohne viel Energie: Menge bleibt
+  const pk = p * 4, ck = c * 4, fk = fa * 9;
+  return pk >= 0.35 * k ? 'P' : ck >= fk ? 'C' : 'F';
+}
+function mgOwnSync() {
+  if (mgOwnDone === mgOwnVer && mgOwnRef === data.myRecipes) return;
+  mgOwnDone = mgOwnVer; mgOwnRef = data.myRecipes;
+  for (const id of [...MG_BY_ID.keys()]) if (id.startsWith('own:')) MG_BY_ID.delete(id);
+  MG_EXT.clear();
+  for (const r of mgOwnList()) {
+    for (const it of r.items) if (!FOOD_BASE_MAP.has('b:' + it.n) && typeof foodGet === 'function') { const f = foodGet(it.k); if (f && f.per) MG_EXT.set(it.n, f); }
+    MG_BY_ID.set(r.id, { id: r.id, own: true, cat: r.cat, name: r.name, how: (r.how || '').trim() || 'Dein eigenes Rezept.',
+      items: r.items.filter(it => it.g > 0).map(it => [it.n, it.g, mgRoleOf(it.n)]) });
+  }
+  mgItemCache.clear(); mgCache.clear();
+  if (typeof inspoCache !== 'undefined') inspoCache.clear();
+}
+const mgById = id => { mgOwnSync(); return MG_BY_ID.get(id); };
+const mgRecipes = () => { mgOwnSync(); return MG_RECIPES.concat(mgOwnList().map(r => MG_BY_ID.get(r.id)).filter(Boolean)); };
+const mgLiked = r => !!r && (r.own || mgPrefs().like.includes(r.id));
 const mgPrefSig = () => { const p = mgPrefs(); return `${p.diet}|${p.no.join('')}|${p.ban.join(',')}|${JSON.stringify(p.repl)}`; };
 const mgX = () => { const p = mgPrefs(); return MG_DIET_X[p.diet] + p.no.join(''); };
 const mgOk = (name, x) => !!mgFood(name) && ![...(MG_TAG[name] || '')].some(t => x.includes(t));
@@ -279,13 +310,13 @@ function mgItems(r) {
   mgItemCache.set(sig, out);
   return out;
 }
-const mgAllowed = cat => MG_RECIPES.filter(r => r.cat === cat && mgItems(r));
+const mgAllowed = cat => mgRecipes().filter(r => r.cat === cat && mgItems(r));
 const mgFills = () => { const x = mgX(); return MG_FILL.map(it => mgResolve(it, x)).filter(Boolean); };
 
 const mgCat = k => k === 'b' ? 'b' : ['s', 's1', 'late'].includes(k) ? 's' : 'm';
 const mgActive = () => !!(data.mealPlan && data.mealPlan.picks) && !(typeof nutPlanActive === 'function' && nutPlanActive());
 const mgWd = date => (new Date(date + 'T12:00:00').getDay() + 6) % 7;  // Mo = 0
-const mgFood = name => FOOD_BASE_MAP.get('b:' + name);
+const mgFood = name => FOOD_BASE_MAP.get('b:' + name) || MG_EXT.get(name);  // v438: auch Lebensmittel aus eigenen Rezepten
 let mgDraft = null;     // Vorschlag, noch nicht übernommen: { picks, alt }
 let mgSel = null;       // ausgewählter Tag in der Ansicht (Datum)
 let mgPrefsOpen = null; // Karte „Vorlieben“ aufgeklappt (null = beim Vorschlag offen, sonst zu)
@@ -319,15 +350,23 @@ const mgFavN = r => { const fav = mgPrefs().fav, its = mgItems(r) || []; return 
 // mit vielen Linsen- und Kichererbsen-Gerichten blieb das Eiweiß sonst an jedem zweiten Tag unter 95 % des Ziels
 const mgPDens = r => { let k = 0, p = 0; (mgItems(r) || []).forEach(i => { const v = mgVal(i.n, i.g); k += v[0]; p += v[1]; }); return k > 0 ? p * 4 / k : 0; };
 const mgPBoost = r => ['veg', 'vegan'].includes(mgPrefs().diet) ? Math.min(4, Math.max(0.25, Math.pow(mgPDens(r) / 0.25, 3))) : 1;
-const mgWeight = r => (1 + 3 * Math.min(2, mgFavN(r))) * mgPBoost(r);
+const mgWeight = r => (1 + 3 * Math.min(2, mgFavN(r))) * mgPBoost(r) * (mgLiked(r) ? 3 : 1);  // v438: eigene und 👍 öfter
 // zufällige Reihenfolge, Gerichte mit Lieblingszutaten eher vorne
 const mgWOrder = list => list.map(r => ({ r, key: -Math.log(1 - Math.random()) / mgWeight(r) })).sort((a, b) => a.key - b.key).map(x => x.r);
 
+// v438: eigene Rezepte und Gerichte mit 👍 an zufällige Stellen unter den ersten n (= Mahlzeiten dieser Art in der Woche),
+// damit jedes davon in jedem neu zusammengestellten Plan vorkommt (bei sehr vielen füllen sie die Woche)
+function mgFavFront(list, n) {
+  const fav = list.filter(mgLiked), rest = list.filter(r => !mgLiked(r));
+  if (!fav.length || !n) return list;
+  const head = rest.slice(0, Math.max(0, n - fav.length)), out = mgShuffle(fav.concat(head));
+  return out.concat(rest.slice(head.length));
+}
 // Gerichte für alle 7 Wochentage: aufeinanderfolgende Tage und Mahlzeiten am selben Tag möglichst verschieden
 // (am selben Tag auch keine zwei Varianten desselben Gerichts, z. B. zweimal Geschnetzeltes)
 function mgMakePicks() {
   const keys = mealKeys(), lists = {}, pos = {};
-  for (const c of ['b', 'm', 's']) { lists[c] = mgWOrder(mgAllowed(c)).map(r => r.id); pos[c] = 0; }
+  for (const c of ['b', 'm', 's']) { lists[c] = mgFavFront(mgWOrder(mgAllowed(c)), 7 * keys.filter(k => mgCat(k) === c).length).map(r => r.id); pos[c] = 0; }
   const picks = {};
   for (let wd = 0; wd < 7; wd++) {
     picks[wd] = {};
@@ -336,20 +375,20 @@ function mgMakePicks() {
       const c = mgCat(k), L = lists[c];
       if (!L.length) { picks[wd][k] = null; continue; }
       let t = 0;
-      for (; t < L.length; t++) { const f = MG_BY_ID.get(L[(pos[c] + t) % L.length]).fam; if (!f || !fams.includes(f)) break; }
+      for (; t < L.length; t++) { const f = mgById(L[(pos[c] + t) % L.length]).fam; if (!f || !fams.includes(f)) break; }
       if (t >= L.length) t = 0;
       const i = pos[c] % L.length, j = (pos[c] + t) % L.length;
       [L[i], L[j]] = [L[j], L[i]];
       const id = L[i];
       pos[c]++;
       picks[wd][k] = id;
-      if (MG_BY_ID.get(id).fam) fams.push(MG_BY_ID.get(id).fam);
+      if (mgById(id).fam) fams.push(mgById(id).fam);
     }
   }
   return picks;
 }
 
-const mgValid = (id, k) => { const r = id && MG_BY_ID.get(id); return r && r.cat === mgCat(k) && mgItems(r) ? r : null; };
+const mgValid = (id, k) => { const r = id && mgById(id); return r && r.cat === mgCat(k) && mgItems(r) ? r : null; };
 // Nach geänderten Vorlieben: nur die Gerichte ersetzen, die nicht mehr passen (selten genutzte zuerst, nicht doppelt am Tag)
 function mgRepair(picks) {
   const keys = mealKeys(), use = {};
@@ -361,7 +400,7 @@ function mgRepair(picks) {
       if (day[ki]) return;
       const prev = picks[(wd + 6) % 7] && picks[(wd + 6) % 7][k];
       const list = mgAllowed(mgCat(k));
-      const fams = day.filter(Boolean).map(id => MG_BY_ID.get(id).fam).filter(Boolean);
+      const fams = day.filter(Boolean).map(id => mgById(id).fam).filter(Boolean);
       let cand = list.filter(r => !day.includes(r.id) && r.id !== prev && !(r.fam && fams.includes(r.fam)));
       if (!cand.length) cand = list.filter(r => !day.includes(r.id));
       if (!cand.length) cand = list;
@@ -490,7 +529,7 @@ function mgRound(g, unit) {
 }
 const mgLine = (name, g, extra) => {
   const v = mgVal(name, g);
-  return { key: 'b:' + name, name, g, kcal: Math.round(v[0]), p: round1(v[1]), c: round1(v[2]), f: round1(v[3]), ...extra };
+  return { key: (mgFood(name) || {}).key || 'b:' + name, name, g, kcal: Math.round(v[0]), p: round1(v[1]), c: round1(v[2]), f: round1(v[3]), ...extra };
 };
 
 // Untergrenze für Eiweißquellen (Anteil der Rezeptmenge): bei 2400 kcal genau die Rezeptmenge, darunter bis 0,8, darüber bis 1,2.
@@ -630,7 +669,7 @@ function mgPrefsCard() {
   if (repl.length) h += `<p class="lbl mg-lbl">Immer ersetzen</p>
       <div class="mg-bans">${repl.map(([a, b]) => `<button class="vchip mg-ban-chip" data-action="mg-unrepl" data-n="${esc(a)}" aria-label="Nicht mehr ersetzen"><span>${esc(mgShort(b))} <small>statt ${esc(mgShort(a))}</small></span> ✕</button>`).join('')}</div>`;
   if (p.ban.length) h += `<p class="lbl mg-lbl">Nicht mehr vorschlagen</p>
-      <div class="mg-bans">${p.ban.filter(id => MG_BY_ID.has(id)).map(id => `<button class="vchip mg-ban-chip" data-action="mg-unban" data-id="${id}" aria-label="Wieder vorschlagen"><span>${esc(MG_BY_ID.get(id).name)}</span> ✕</button>`).join('')}</div>`;
+      <div class="mg-bans">${p.ban.filter(id => mgById(id)).map(id => `<button class="vchip mg-ban-chip" data-action="mg-unban" data-id="${id}" aria-label="Wieder vorschlagen"><span>${esc(mgById(id).name)}</span> ✕</button>`).join('')}</div>`;
   h += `<p class="hint nut-small">Passend: ${n('b')} Frühstücke, ${n('m')} Hauptgerichte, ${n('s')} Snacks</p>
       <p class="hint nut-small">Wo es geht, ersetzt die App einzelne Zutaten, z. B. Milch durch Sojadrink. Haferflocken zählen hier als glutenhaltig.
         Bei Allergien prüf die Zutaten bitte trotzdem selbst.</p>
@@ -691,7 +730,7 @@ function renderMealPlan() {
         <p class="hint nut-small">Danach steht im Ernährungstagebuch bei jeder Mahlzeit, was geplant ist, und du trägst sie mit „✔ Wie geplant“ ein.</p>`
         : '<button class="btn nav" data-action="mg-shop">🛒 Einkaufsliste<small>Alle Zutaten für die nächsten Tage zusammengerechnet</small></button>' + ptOpenBtn()}
     </div>
-    ${mgPrefsCard()}
+    ${mgPrefsCard()}${mgMyCard()}
     <div class="mg-days" role="tablist">${days.map(x => `<button class="mg-day ${x === mgSel ? 'on' : ''}" data-action="mg-day" data-d="${x}" role="tab"
       aria-selected="${x === mgSel}"><span>${mgDayShort(x)}</span><small>${new Date(x + 'T12:00:00').getDate()}.</small></button>`).join('')}</div>`;
   if (!d) return h + '<div class="card"><p class="hint">Für diesen Tag gibt es kein Tagesziel, z. B. weil dein Ernährungsziel unterbrochen ist.</p></div>';
@@ -721,11 +760,11 @@ function renderMealPlan() {
     const kc = items.reduce((s, i) => s + i.kcal, 0);
     h += `<div class="card mg-meal">
         <div class="food-meal-head"><b>${icon} ${esc(label)}</b><span class="hint">${nutKcal(kc)} kcal</span></div>
-        <h3 class="mg-title">${esc(r.name)}</h3>
+        <h3 class="mg-title">${esc(r.name)}${mgMark(r)}</h3>
         <ul class="mg-items">${items.map(i => mgItemLi(k, i, items)).join('')}</ul>
         <p class="hint nut-small mg-how">${esc(r.how)}</p>
-        <div class="row mg-btns"><button class="btn mg-swap" data-action="mg-swap" data-k="${k}">⇄ Anderes Gericht</button>
-          <button class="btn mg-ban" data-action="mg-ban" data-k="${k}">🚫 Nicht mehr vorschlagen</button></div>
+        <button class="btn mg-swap" data-action="mg-swap" data-k="${k}">⇄ Anderes Gericht</button>
+        ${mgPrefBtns(r)}
       </div>`;
   }
   h += `<p class="hint nut-small explain">Die Nährwerte sind Durchschnittswerte aus der Grundliste. Kleine Abweichungen vom Tagesziel entstehen durch
@@ -1089,7 +1128,7 @@ function ptMatch(r, have, x) {
 function ptResults(cat) {
   const have = new Set(ptItems()), x = mgX();
   if (!have.size) return [];
-  return MG_RECIPES.filter(r => r.cat === cat).map(r => ptMatch(r, have, x))
+  return mgRecipes().filter(r => r.cat === cat).map(r => ptMatch(r, have, x))
     .filter(m => m && m.used && (!m.miss.length || (m.miss.length <= 2 && m.main)))
     .sort((a, b) => a.miss.length - b.miss.length || a.missW - b.missW || b.used - a.used || mgFavN(b.r) - mgFavN(a.r));
 }
@@ -1203,7 +1242,7 @@ fields['pt-search'] = el => {
   if (none) none.hidden = !q || any || !!eh;
 };
 
-const ptFind = id => { const m = ptMatch(MG_BY_ID.get(id), new Set(ptItems()), mgX()); return m; };
+const ptFind = id => { const m = ptMatch(mgById(id), new Set(ptItems()), mgX()); return m; };
 Object.assign(actions, {
   'pt-open-view': () => { ptCat = null; ptOpenR = null; ptQ = ''; go('pantry', current.view === 'mealplan' ? { from: 'mealplan' } : {}); },
   'pt-toggle': el => { const n = el.dataset.n, it = ptItems(); ptSet(it.includes(n) ? it.filter(x => x !== n) : [...it, n]); render(); },
@@ -1219,7 +1258,7 @@ Object.assign(actions, {
     if (!m || !k) return;
     const lines = ptMealLines(date, k, m.r, m.alt);
     const reopened = typeof foodReopen === 'function' && foodReopen(date);
-    for (const i of lines) { const f = foodGet(i.key); if (f) data.foodLog.push({ id: uid(), date, meal: k, key: f.key, name: f.name, brand: '', g: i.g, per: f.per.slice() }); }
+    for (const i of lines) { const f = foodGet(i.key); if (f) data.foodLog.push({ id: uid(), date, meal: k, key: f.key, name: f.name, brand: f.brand || '', g: i.g, per: f.per.slice() }); }
     foodSync(date);
     mgCache.clear();
     saveData();
@@ -1286,11 +1325,11 @@ function inspoErr(s, T) {
 }
 function inspoList(date, k) {
   const it = inspoTarget(date, k);
-  const sig = JSON.stringify([date, k, mgPrefSig(), it && [it.T.kcal, it.T.protein, it.T.carbs, it.T.fat].map(Math.round), unitLb()]);
+  const sig = JSON.stringify([date, k, mgPrefSig(), mgPrefs().like, mgOwnVer, it && [it.T.kcal, it.T.protein, it.T.carbs, it.T.fat].map(Math.round), unitLb()]);
   if (inspoCache.has(sig)) return inspoCache.get(sig);
   const res = mgAllowed(mgCat(k)).map(r => {
     const lines = inspoLines(k, r, it), s = inspoSum(lines);
-    const err = (inspoScaled(it) ? inspoErr(s, it.T) : 0) - Math.min(2, mgFavN(r)) * 0.05;
+    const err = (inspoScaled(it) ? inspoErr(s, it.T) : 0) - Math.min(2, mgFavN(r)) * 0.05 - (mgLiked(r) ? 0.12 : 0);
     return { r, lines, s, err };
   }).sort((a, b) => a.err - b.err || a.r.name.localeCompare(b.r.name));
   if (inspoCache.size > 30) inspoCache.clear();
@@ -1301,7 +1340,8 @@ const inspoFit = err => err < 0.15 ? 'passt sehr gut' : err < 0.35 ? 'passt gut'
 
 function renderInspo(p) {
   const date = p.date || todayISO(), keys = mealKeys(), k = keys.includes(p.meal) ? p.meal : keys[0];
-  const it = inspoTarget(date, k), list = inspoList(date, k), lbl = mealLabel(k);
+  const it = inspoTarget(date, k), all = inspoList(date, k), lbl = mealLabel(k);
+  const favs = all.filter(m => mgLiked(m.r)), list = all.filter(m => !mgLiked(m.r));  // v438: Lieblingsrezepte immer oben
   const pages = Math.max(1, Math.ceil(list.length / INSPO_N)), pg = inspoPage % pages;
   const shown = list.slice(pg * INSPO_N, (pg + 1) * INSPO_N);
   const info = inspoScaled(it)
@@ -1311,12 +1351,12 @@ function renderInspo(p) {
   let h = `<div class="card inspo-head"><h2><span>💡 Ideen für</span> <span>${esc(lbl)}</span></h2>
       ${keys.length > 1 ? `<div class="variants">${keys.map(q => `<button class="vchip ${q === k ? 'on' : ''}" data-action="inspo-meal" data-k="${q}">${esc(mealLabel(q))}</button>`).join('')}</div>` : ''}
       <p class="hint nut-small">${info}</p>
-      <p class="hint nut-small">Die Gerichte kommen aus dem Fundus des Ernährungsplans und passen zu deinen Vorlieben.</p></div>${mgPrefsCard()}`;  // v390: Vorlieben direkt hier einstellbar
-  if (!list.length) return h + '<p class="hint">Zu deinen Vorlieben passt hier gerade kein Gericht. Tipp oben auf „⚙️ Vorlieben“, um sie anzupassen.</p>';
-  h += `<div class="card pt-res inspo-list">${shown.map(m0 => {
+      <p class="hint nut-small">Die Gerichte kommen aus dem Fundus des Ernährungsplans und passen zu deinen Vorlieben. Deine eigenen Rezepte und Gerichte mit 👍 stehen ganz oben.</p></div>${mgPrefsCard()}${mgMyCard()}`;  // v390: Vorlieben direkt hier einstellbar
+  if (!all.length) return h + '<p class="hint">Zu deinen Vorlieben passt hier gerade kein Gericht. Tipp oben auf „⚙️ Vorlieben“, um sie anzupassen.</p>';
+  const row = m0 => {
     const m = inspoWithMod(m0, k, it), open = inspoOpen === m.r.id;
     return `<div class="pt-r ${open ? 'open' : ''}">
-        <button class="pt-r-head" data-action="inspo-open" data-id="${m.r.id}" aria-expanded="${open}"><b>${esc(m.r.name)}</b>
+        <button class="pt-r-head" data-action="inspo-open" data-id="${m.r.id}" aria-expanded="${open}"><b>${esc(m.r.name)}${mgMark(m.r)}</b>
           <small class="inspo-mac"><span>${nutKcal(m.s.kcal)} kcal</span> | <span>Eiweiß ${Math.round(m.s.p)} g</span> | <span>KH ${Math.round(m.s.c)} g</span> | <span>Fett ${Math.round(m.s.f)} g</span>${inspoScaled(it) ? ` | <span class="inspo-fit">${inspoFit(m.err)}</span>` : ''}</small></button>
         ${open ? `<div class="pt-detail">
           <ul class="mg-items">${m.lines.map(i => mgItemLi(k, i, m.lines, 'i:' + m.r.id)).join('')}</ul>
@@ -1325,9 +1365,11 @@ function renderInspo(p) {
           <div class="row mg-btns">
             <button class="btn primary" data-action="inspo-log" data-id="${m.r.id}">✔ Eintragen</button>
             ${mgActive() && date >= todayISO() ? `<button class="btn" data-action="inspo-plan" data-id="${m.r.id}">📋 Einplanen</button>` : ''}
-          </div></div>` : ''}
+          </div>${mgPrefBtns(m.r)}</div>` : ''}
       </div>`;
-  }).join('')}</div>`;
+  };
+  if (favs.length) h += `<p class="lbl inspo-sec">⭐ Deine Lieblingsrezepte</p><div class="card pt-res inspo-list">${favs.map(row).join('')}</div>`;
+  if (shown.length) h += `${favs.length ? '<p class="lbl inspo-sec">Weitere Ideen</p>' : ''}<div class="card pt-res inspo-list">${shown.map(row).join('')}</div>`;
   if (pages > 1) h += `<button class="btn center inspo-more" data-action="inspo-more">↻ Andere Ideen <small>${pg + 1} von ${pages}</small></button>`;
   return h;
 }
@@ -1346,7 +1388,7 @@ Object.assign(actions, {
     const { date, k, m } = inspoFind(el.dataset.id);
     if (!m) return;
     const reopened = typeof foodReopen === 'function' && foodReopen(date);
-    for (const i of m.lines) { const f = foodGet(i.key); if (f) data.foodLog.push({ id: uid(), date, meal: k, key: f.key, name: f.name, brand: '', g: i.g, per: f.per.slice() }); }
+    for (const i of m.lines) { const f = foodGet(i.key); if (f) data.foodLog.push({ id: uid(), date, meal: k, key: f.key, name: f.name, brand: f.brand || '', g: i.g, per: f.per.slice() }); }
     foodSync(date);
     mgCache.clear(); inspoCache.clear();
     saveData();
@@ -1368,5 +1410,133 @@ Object.assign(actions, {
     saveData();
     toast('📋 Eingeplant ✔');
     go('food', { date });
+  },
+});
+
+/* ----- v438 (User 2026-12-01): „Deine Lieblingsrezepte“, 👍 Gefällt mir / 👎 Nicht mehr vorschlagen ---------- */
+const mgMark = r => !r ? '' : r.own ? ' <small class="mg-mark">⭐ Dein Rezept</small>' : mgPrefs().like.includes(r.id) ? ' <small class="mg-mark" aria-label="Gefällt mir">👍</small>' : '';
+// wie bei Mobility: 👍 = öfter vorschlagen, 👎 = nicht mehr vorschlagen (rückgängig unter „Vorlieben“); eigene Rezepte: Bearbeiten
+function mgPrefBtns(r) {
+  if (!r) return '';
+  if (r.own) return `<div class="mob-pref mg-pref"><button class="vchip" data-action="myr-edit" data-id="${r.id}">✎ Rezept bearbeiten</button>
+    <button class="vchip" data-action="mg-pref" data-id="${r.id}" data-v="-1">👎 Nicht mehr vorschlagen</button></div>`;
+  const on = mgPrefs().like.includes(r.id);
+  return `<div class="mob-pref mg-pref"><button class="vchip ${on ? 'on' : ''}" data-action="mg-pref" data-id="${r.id}" data-v="1" aria-pressed="${on}">👍 Gefällt mir</button>
+    <button class="vchip" data-action="mg-pref" data-id="${r.id}" data-v="-1">👎 Nicht mehr vorschlagen</button></div>`;
+}
+let mgMyOpen = false;
+const MG_CAT_L = { b: 'Frühstück', m: 'Hauptgericht', s: 'Snack' };
+function mgMyCard() {
+  const own = mgOwnList(), liked = mgPrefs().like.map(id => mgById(id)).filter(r => r && !r.own);
+  const sum = [own.length ? (own.length === 1 ? '1 eigenes Rezept' : `${own.length} eigene Rezepte`) : '', liked.length ? `${liked.length} mit 👍` : ''].filter(Boolean).join(' | ') || 'noch keine';
+  let h = `<div class="card mg-prefs mg-my">
+      <button class="mg-prefs-head" data-action="mg-my-toggle" aria-expanded="${mgMyOpen}"><b>⭐ Deine Lieblingsrezepte</b><span class="hint">${sum}</span><span class="chev">${mgMyOpen ? '▴' : '▾'}</span></button>`;
+  if (!mgMyOpen) return h + '</div>';
+  const bad = r => !mgItems(mgById(r.id) || { id: r.id, items: [] });
+  h += `<p class="hint nut-small">Eigene Rezepte und Gerichte mit 👍 stehen in der Inspiration ganz oben und kommen in jedem neu zusammengestellten Plan vor, beim Tauschen öfter als andere.
+      Die Mengen rechnet die App wie bei allen Gerichten passend zu deinem Ziel um.</p>
+    ${own.length ? `<p class="lbl mg-lbl">Eigene Rezepte</p><div class="mg-my-list">${own.map(r => `<button class="btn nav mg-my-row" data-action="myr-edit" data-id="${r.id}">⭐ ${esc(r.name)}<small>${MG_CAT_L[r.cat]} | ${r.items.length} Zutaten${bad(r) ? ' | passt nicht zu deinen Vorlieben' : ''}</small></button>`).join('')}</div>` : ''}
+    <button class="btn primary" data-action="myr-new">＋ Eigenes Rezept anlegen</button>
+    ${liked.length ? `<p class="lbl mg-lbl">Gefällt mir</p><div class="mg-bans">${liked.map(r => `<button class="vchip mg-ban-chip" data-action="mg-pref" data-id="${r.id}" data-v="1" aria-label="👍 entfernen"><span>👍 ${esc(r.name)}</span> ✕</button>`).join('')}</div>` : ''}
+    </div>`;
+  return h;
+}
+
+// Rezept anlegen oder bearbeiten: myrForm = { id, name, cat, how, items: [{ k, n, g }] }
+let myrForm = null, myrQ = '';
+function myrHits(q) {
+  if (!q || q.trim().length < 2 || typeof foodSearch !== 'function') return '';
+  const have = new Set(myrForm.items.map(i => i.k));
+  const hits = foodSearch(q).filter(f => f && f.per && !f.supp && !have.has(f.key)).slice(0, 10);
+  return hits.length ? `<div class="variants pt-chips">${hits.map(f => `<button class="vchip pt-ext" data-action="myr-add" data-k="${esc(f.key)}">＋ ${esc(f.name)}${f.brand ? ` <small>${esc(f.brand)}</small>` : ''}</button>`).join('')}</div>`
+    : '<p class="hint nut-small">Nichts gefunden. Eigene Lebensmittel legst du im Ernährungstagebuch an.</p>';
+}
+function renderMyRecipe(p) {
+  if (!myrForm) {
+    const r = p.id && mgOwnList().find(x => x.id === p.id);
+    myrForm = r ? JSON.parse(JSON.stringify(r)) : { id: null, name: '', cat: 'm', how: '', items: [] };
+    myrQ = '';
+  }
+  const f = myrForm;
+  const kc = f.items.reduce((s, i) => { const fd = foodGet(i.k); return s + (fd ? (fd.per[0] || 0) * (parseNum(String(i.g)) || 0) / 100 : 0); }, 0);
+  return `<div class="card myr-form">
+      <label class="lbl">Name<input class="inp" type="text" data-field="myr-name" autocomplete="off" value="${esc(f.name)}" placeholder="z. B. Omas Linsensuppe"></label>
+      <p class="lbl">Mahlzeit</p>
+      <div class="seg three">${Object.entries(MG_CAT_L).map(([k, l]) => `<button class="${f.cat === k ? 'on' : ''}" data-action="myr-cat" data-k="${k}">${l}</button>`).join('')}</div>
+      <p class="lbl">Zutaten für eine Portion</p>
+      ${f.items.length ? `<div class="myr-items">${f.items.map((i, ix) => `<div class="myr-item"><span class="myr-n">${esc(i.n)}</span>
+        <input class="inp kg" type="text" inputmode="decimal" autocomplete="off" data-field="myr-g" data-i="${ix}" value="${esc(String(i.g))}" aria-label="Menge in Gramm"><span class="myr-u">g</span>
+        <button class="icon-btn" data-action="myr-del" data-i="${ix}" aria-label="Zutat entfernen">✕</button></div>`).join('')}</div>
+        <p class="hint nut-small myr-kcal">Etwa ${nutKcal(Math.round(kc))} kcal. Im Plan und in der Inspiration rechnet die App die Mengen passend zu deinem Ziel um.</p>` : '<p class="hint nut-small">Noch keine Zutaten.</p>'}
+      <input class="inp" type="search" data-field="myr-q" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Zutat suchen, z. B. Linsen" value="${esc(myrQ)}">
+      <div class="myr-hits">${myrHits(myrQ)}</div>
+      <label class="lbl">Zubereitung <small class="hint">(freiwillig)</small><textarea class="inp" rows="3" data-field="myr-how" placeholder="So bereitest du es zu …">${esc(f.how)}</textarea></label>
+    </div>
+    <button class="btn primary" data-action="myr-save">✔ Rezept speichern</button>
+    ${f.id ? '<button class="btn danger" data-action="myr-delete">Rezept löschen</button>' : ''}`;
+}
+views.myrecipe = { title: p => p.id ? 'Rezept bearbeiten' : 'Eigenes Rezept', tab: 'nutrition',
+  back: p => [p.from || 'mealplan', p.fromParams || {}], render: renderMyRecipe };
+
+fields['myr-name'] = el => { myrForm.name = el.value; };
+fields['myr-how'] = el => { myrForm.how = el.value; };
+fields['myr-g'] = el => { const i = myrForm.items[+el.dataset.i]; if (i) i.g = el.value; const k = $view.querySelector('.myr-kcal'); if (k) { const kc = myrForm.items.reduce((s, x) => { const fd = foodGet(x.k); return s + (fd ? (fd.per[0] || 0) * (parseNum(String(x.g)) || 0) / 100 : 0); }, 0); k.textContent = `Etwa ${nutKcal(Math.round(kc))} kcal. Im Plan und in der Inspiration rechnet die App die Mengen passend zu deinem Ziel um.`; } };
+fields['myr-q'] = el => { myrQ = el.value; const box = $view.querySelector('.myr-hits'); if (box) box.innerHTML = myrHits(myrQ); };  // nur die Treffer neu, damit das Feld den Fokus behält
+
+Object.assign(actions, {
+  'mg-my-toggle': () => { mgMyOpen = !mgMyOpen; render(); },
+  'mg-pref': el => {
+    const id = el.dataset.id, v = Number(el.dataset.v), p = mgPrefs();
+    if (v > 0) {
+      const on = p.like.includes(id);
+      data.mealPrefs = { ...p, like: on ? p.like.filter(x => x !== id) : [...p.like, id] };
+      mgCache.clear(); inspoCache.clear(); saveData(); render();
+      toast(on ? 'Bewertung entfernt' : '👍 Wird öfter vorgeschlagen');
+      return;
+    }
+    mgPrefsSet({ ban: [...p.ban.filter(x => x !== id), id], like: p.like.filter(x => x !== id) });
+    inspoCache.clear(); inspoOpen = null;
+    toast('👎 Wird nicht mehr vorgeschlagen. Rückgängig unter „Vorlieben“.');
+  },
+  'myr-new': () => { myrForm = null; go('myrecipe', { from: current.view, fromParams: current.params }); },
+  'myr-edit': el => { myrForm = null; go('myrecipe', { id: el.dataset.id, from: current.view, fromParams: current.params }); },
+  'myr-cat': el => { myrForm.cat = el.dataset.k; render(); },
+  'myr-add': el => {
+    const fd = foodGet(el.dataset.k);
+    if (!fd) return;
+    myrForm.items.push({ k: fd.key, n: typeof foodPtName === 'function' ? foodPtName(fd) : fd.name, g: fd.portion && fd.portion.g ? fd.portion.g : 100 });
+    myrQ = '';
+    render();
+  },
+  'myr-del': el => { myrForm.items.splice(+el.dataset.i, 1); render(); },
+  'myr-save': () => {
+    const f = myrForm, name = (f.name || '').trim();
+    const items = f.items.map(i => ({ k: i.k, n: i.n, g: Math.round(parseNum(String(i.g)) || 0) })).filter(i => i.g > 0);
+    if (!name) { alert('Bitte gib dem Rezept einen Namen.'); return; }
+    if (!items.length) { alert('Bitte mindestens eine Zutat mit Menge eintragen.'); return; }
+    if (items.some(i => i.g > 3000)) { alert('Bitte Mengen bis 3.000 g eintragen.'); return; }
+    if (!Array.isArray(data.myRecipes)) data.myRecipes = [];
+    const rec = { id: f.id || 'own:' + uid(), name, cat: f.cat, how: (f.how || '').trim(), items };
+    const ix = data.myRecipes.findIndex(r => r.id === rec.id);
+    if (ix >= 0) data.myRecipes[ix] = rec; else data.myRecipes.push(rec);
+    mgOwnVer++; mgOwnSync();
+    if (mgDraft) mgRepair(mgDraft.picks);
+    saveData();
+    toast(f.id ? 'Rezept gespeichert ✔' : 'Rezept gespeichert ✔ Es kommt ab jetzt im Plan und in der Inspiration vor.');
+    myrForm = null; mgMyOpen = true;
+    actions.back();
+  },
+  'myr-delete': () => {
+    const f = myrForm;
+    if (!f || !f.id || !askOk(`Rezept „${f.name}“ löschen?\n\nIm Plan wird es durch ein anderes Gericht ersetzt.`)) return;
+    data.myRecipes = mgOwnList().filter(r => r.id !== f.id);
+    data.mealPrefs = { ...mgPrefs(), ban: mgPrefs().ban.filter(x => x !== f.id) };
+    mgOwnVer++; mgOwnSync();
+    if (mgDraft) mgRepair(mgDraft.picks);
+    if (data.mealPlan && data.mealPlan.picks) mgRepair(data.mealPlan.picks);
+    saveData();
+    toast('Rezept gelöscht');
+    myrForm = null;
+    actions.back();
   },
 });

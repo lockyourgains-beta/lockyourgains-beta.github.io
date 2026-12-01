@@ -189,6 +189,7 @@ function upgradeData(d) {
   if (d.waterGoal === undefined) d.waterGoal = null;  // eigenes Wasserziel in ml, sonst aus dem Gewicht
   if (d.mealPlan === undefined) d.mealPlan = null;  // v337: von der App erstellter Ernährungsplan (mealgen.js)
   if (d.mealPrefs === undefined) d.mealPrefs = null;  // v338: Vorlieben dafür (vegetarisch, ohne Gluten …)
+  if (!Array.isArray(d.myRecipes)) d.myRecipes = [];  // v438: eigene Rezepte („Deine Lieblingsrezepte“, mealgen.js)
   if (d.pantry === undefined) d.pantry = null;  // v341: Vorrat („Was hast du zu Hause?“, v381)
   if (!Array.isArray(d.cardio)) d.cardio = [];  // Cardio-Einheiten (cardio.js)  // gespeicherte Mahlzeiten (Schnellauswahl)
   if (!Array.isArray(d.yoga)) d.yoga = [];  // v344: Yoga-Einheiten (yoga.js)
@@ -4402,7 +4403,7 @@ const isBarbellEx = en => /langhantel/.test(norm(en.name));
 function platesLineText(en) {
   const s = en.sets.find(x => !isDone(x)) || en.sets[en.sets.length - 1];
   const w = s && parseNum(s.weight);
-  return w ? `Für ${fmtNum(w)} kg: <b>${platesPerSide(w)}</b>` : '';
+  return w ? `Scheiben je Seite für ${fmtNum(w)} kg: <b>${platesPerSide(w)}</b>` : '';
 }
 function platesSync(ei) {
   const el = $view.querySelector(`[data-plates-line="${ei}"]`);
@@ -5338,8 +5339,8 @@ function renderTraining() {
     if (!body && isBarbellEx(en)) {
       const pt = platesLineText(en);
       // v265 (User 2026-11-14): nur noch zum Aufklappen
-      h += `<details class="plates-line" data-plates-wrap="${ei}"${pt ? '' : ' hidden'}><summary>🏋️ Scheiben je Seite</summary>
-        <p data-plates-line="${ei}">${pt}</p></details>`;
+      // v437 (User 2026-12-01): bei aufgeklappter Übung immer sichtbar, in einer Zeile (vorher zum Aufklappen)
+      h += `<p class="plates-line plates-one" data-plates-wrap="${ei}"${pt ? '' : ' hidden'}><span aria-hidden="true">🏋️</span><span data-plates-line="${ei}">${pt}</span></p>`;
     }
     // Max. bei 10 Wdh., Steigerung und Ausführung kompakt nebeneinander; die Auswahl klappt darunter auf
     const t = en.target;
@@ -7257,6 +7258,13 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 438, date: '2026-12-01', items: [
+    ['Ernährungsplan: Unter „⭐ Deine Lieblingsrezepte“ legst du eigene Rezepte an, mit allen Lebensmitteln der App. Sie kommen beim Zusammenstellen des Plans, beim Tauschen und in der Inspiration mit vor, die Mengen rechnet die App passend zu deinem Ziel um.'],
+    ['Bei jedem Gericht im Plan und in der Inspiration: „👍 Gefällt mir“ lässt es öfter vorkommen, „👎 Nicht mehr vorschlagen“ nimmt es heraus.'],
+  ] },
+  { v: 437, date: '2026-12-01', items: [
+    ['Training: Die Scheiben je Seite stehen bei Langhantel-Übungen jetzt immer in einer Zeile da, ohne Aufklappen.'],
+  ] },
   { v: 436, date: '2026-12-01', items: [
     ['Optionen aufgeräumt: „Feedback geben“ gibt es nur noch einmal, unter Hilfe & Info. Die Ansicht der Übungen (untereinander oder wischen, auf- oder eingeklappt) steht jetzt unter Training statt unter Aussehen, und dort sind alle Erklärungen eingeklappt. Die Einführungen schaltest du jetzt unter Hilfe & Info ein und aus.'],
   ] },
@@ -9093,7 +9101,7 @@ function importData(file) {
       days: d.days, volume: d.volume, rirPlan: d.rirPlan,  // ältere Sicherungen mit nur einem Plan
       sessions: d.sessions, bodyweight: d.bodyweight, cycle: d.cycle, steps: d.steps,
       complaints: d.complaints, hintsDismissed: d.hintsDismissed, dayTemplates: d.dayTemplates,
-      cycleShift: d.cycleShift, roundSkips: d.roundSkips, caliSnooze: d.caliSnooze, hyrox: d.hyrox, timeLimit: d.timeLimit, home: d.home, tour: d.tour, hintOff: d.hintOff, pauseAsked: d.pauseAsked, welcomeSeen: d.welcomeSeen, nutrition: d.nutrition, intake: d.intake, foodLog: d.foodLog, foods: d.foods, foodClosed: d.foodClosed, foodMeals: d.foodMeals, water: d.water, waterGoal: d.waterGoal, mcal: d.mcal, cardio: d.cardio, yoga: d.yoga, mobility: d.mobility, mobDraft: d.mobDraft, routines: d.routines, yogaDraft: d.yogaDraft, mobEq: d.mobEq, mobPref: d.mobPref, sched: d.sched, nutPlan: d.nutPlan, mealPlan: d.mealPlan, mealPrefs: d.mealPrefs, pantry: d.pantry,
+      cycleShift: d.cycleShift, roundSkips: d.roundSkips, caliSnooze: d.caliSnooze, hyrox: d.hyrox, timeLimit: d.timeLimit, home: d.home, tour: d.tour, hintOff: d.hintOff, pauseAsked: d.pauseAsked, welcomeSeen: d.welcomeSeen, nutrition: d.nutrition, intake: d.intake, foodLog: d.foodLog, foods: d.foods, foodClosed: d.foodClosed, foodMeals: d.foodMeals, water: d.water, waterGoal: d.waterGoal, mcal: d.mcal, cardio: d.cardio, yoga: d.yoga, mobility: d.mobility, mobDraft: d.mobDraft, routines: d.routines, yogaDraft: d.yogaDraft, mobEq: d.mobEq, mobPref: d.mobPref, sched: d.sched, nutPlan: d.nutPlan, mealPlan: d.mealPlan, mealPrefs: d.mealPrefs, myRecipes: d.myRecipes, pantry: d.pantry,
       customExercises: d.customExercises, profile: d.profile, prefatV: d.prefatV, rirV: d.rirV,
       // v366 (Fehler im Gesamttest): gingen beim Wiederherstellen verloren – Übungsart aus der Bibliothek, Mahlzeiten-Einstellung,
       // gesehene Version, ausgeblendete Hinweise und die Kennzeichen der einmaligen Umstellungen (sonst laufen sie erneut)
