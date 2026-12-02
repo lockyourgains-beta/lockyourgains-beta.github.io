@@ -765,6 +765,9 @@ function askOk(msg, rerun) {
   if (askPassed.has(msg)) return true;
   const a = actionNow;
   const again = rerun || (a ? () => { const keep = actionNow; actionNow = a; try { actions[a.name](a.el); } finally { actionNow = keep; } } : null);
+  // v445: ohne Klick-Zusammenhang (z. B. nach einem await oder aus einem Eingabefeld) ließe sich „Ja“ nicht ausführen – dann wie früher
+  // das Fenster des Systems, das auf die Antwort wartet
+  if (!again) return NATIVE_CONFIRM.call(window, emojiOff() ? plainStrip(String(msg)) : msg);
   askPending++;
   uiDialog(confirmOpts(msg)).then(ok => {
     askPending--;
@@ -3637,19 +3640,10 @@ function ssSyncNow() {
   });
 }
 // Kopf des Paars im Training
-// v425: Vergleich mit früheren Trainings im Training einklappbar; die letzte Wahl gilt für alle Übungen (profile.cmpOpen, Standard zu)
-const cmpFold = (title, inner) => `<details class="cmp-fold"${data.profile && data.profile.cmpOpen ? ' open' : ''}><summary>${title}</summary>${inner}</details>`;
-let cmpSync = false;
-document.addEventListener('toggle', e => {
-  const d = e.target;
-  if (cmpSync || !d || !d.classList || !d.classList.contains('cmp-fold') || !summaryTap || Date.now() - summaryTap.t > 1500 || !d.contains(summaryTap.s)) return;
-  data.profile = data.profile || {};
-  data.profile.cmpOpen = d.open;
-  saveData();
-  cmpSync = true;  // alle anderen Kästen gleich schalten (ohne erneutes Auslösen)
-  document.querySelectorAll('details.cmp-fold').forEach(x => { if (x !== d && x.open !== d.open) x.open = d.open; });
-  setTimeout(() => { cmpSync = false; }, 0);
-}, true);
+// v425: Vergleich mit früheren Trainings im Training einklappbar. v447 (User 2026-12-02): Knopf statt <details> (ein Tipp öffnet bzw.
+// schließt direkt, auch beim Wischen), je Übung (en.cmpOpen), Standard immer zu
+const cmpFold = (title, inner, ei) => { const open = draft && draft.entries[ei] && draft.entries[ei].cmpOpen;
+  return `<div class="cmp-fold${open ? ' open' : ''}"><button class="cmp-sum" data-action="cmp-fold" data-ei="${ei}" aria-expanded="${!!open}">${title}</button><div class="cmp-body">${inner}</div></div>`; };
 function ssHeadHtml(p, first = true) {
   const both = draft.entries[p.i].fold && draft.entries[p.j].fold;
   return `<div class="ss-head"><span class="ss-title">🔗 Supersatz<small data-ss-round="${p.i}">${ssRoundText(p)}</small></span>
@@ -5436,8 +5430,7 @@ function renderTraining() {
         <p class="hint">Gilt für alle noch offenen Sätze. Einzelne Sätze: Satznummer antippen. ${VARIANT_BOTH_HINT}</p></div>`;
     }
     if (en.weekFirst && feat('tr-compare') && det) {
-      h += `<div class="compare">Plan des 1. Trainings dieser Woche (${fmtDate(en.weekFirst.date)}):
-        ${setRows([{ sets: en.weekFirst.sets }], false, en.name)}<b>2. Training der Woche: höchstens dieser Plan, keine Steigerung dagegen</b></div>`;
+      h += cmpFold('📊 1. Training dieser Woche', `<div class="compare">${setRows([{ label: `Plan<small>${fmtDate(en.weekFirst.date)}</small>`, sets: en.weekFirst.sets }], true, en.name)}</div>`, ei);
     }
     // Werte vom letzten Mal: immer sichtbar, auch bei zugeklappten Details (User-Wunsch 2026-11-11, v206)
     if (!feat('tr-compare')) {
@@ -5445,40 +5438,21 @@ function renderTraining() {
       h += last ? `<p class="last">Letztes Mal: ${last.sets.map(x => fmtSet({ weight: x.weight, reps: x.reps }, en.name)).join(' | ')}</p>`
         : '<p class="last">Erstes Mal, noch keine Werte.</p>';
     } else if (en.compare) {
-      const rule = en.compare.shifted && !en.rule
-        ? 'Verlängerung berücksichtigt: Gewicht aus dieser Woche, Wdh. und Tank wie in der aktuellen Woche'
-        : en.rule === 'brake'
-        ? `Vorwoche deutlich verfehlt (mind. ${MISS_REPS} Wdh. unter Plan) → weniger Gewicht, Wdh. wie geplant`
-        : en.rule === 'cycle'
-          ? 'Heute: je Satz eine Wdh. mehr als in derselben Woche im letzten Zyklus. Kommt Satz 1 dadurch über den Wdh.-Bereich, gibt es die nächste Gewichtsstufe'
-        : en.rule === 'ahead'
-          ? 'Heute: Du warst zuletzt schon besser als letzter Zyklus plus 1. Dein Vorsprung bleibt, nichts wird leichter als das schon Geschaffte'
-        : en.rule === 'catchup'
-          ? 'Heute: Zuletzt lagst du deutlich unter dem Ziel. Die App holt auf: dein letztes Ergebnis plus 1 Wdh. je Satz, bis du wieder bei letzter Zyklus plus 1 bist'
-        : en.rule === 'lower'
-          ? 'Heute: Du lagst in der Vorwoche schon über dem letzten Zyklus. Ihr Gewicht bleibt mindestens'
-          : en.rule === 'week'
-            ? 'Heute: begrenzt durch das 1. Training dieser Woche'
-          : en.rule === 'diet'
-            ? 'Diät: Gewicht wie zuletzt, höchstens 1 Wdh. mehr, dafür näher am Muskelversagen'
-          : en.rule === 'lastcap'
-            ? 'Intro-Woche: Zuletzt lief es schwerer als im letzten Zyklus. Du startest knapp über deinem letzten Training statt auf dem alten Niveau'
-            : `Heute: je Satz +${en.compare.plus || 1} Wdh. oder mehr Gewicht, wenn es die Leistung hergibt`;
+      // v447 (User): keine Erklärung mehr, wie die Werte zustande kommen – nur die Tabelle
       const occ = draft.occurrence > 1 || en.compare.occ > 1 ? `, ${en.compare.occ || 1}. Training` : '';
       const cols = [{ label: `Letzter Zyklus<small>${weekLabel(en.compare.week)}${occ} | ${fmtDate(en.compare.date)}</small>`, sets: en.compare.rawSets || en.compare.sets }];
       const st = en.stand || en.prevWeek;  // v444: Stand (Vorwoche, in der Intro-Woche das letzte Training)
       if (st) cols.push({ label: `${st === en.prevWeek ? 'Vorwoche' : 'Letztes Training'}<small>${weekLabel(st.week)} | ${fmtDate(st.date)}</small>`, sets: st.rawSets || st.sets });
-      const conv = [en.compare, en.prevWeek].some(x => x && x.rawSets);
-      h += cmpFold('📊 Vergleich und Ziel für heute', `<div class="compare">${setRows(cols, true, en.name)}<b>${rule}</b>${conv && feat('tr-prefat') ? '<br><small>Damals stand die Übung an anderer Stelle im Training. Die App hat die Werte auf die heutige Vorermüdung umgerechnet.</small>' : ''}</div>`);
+      h += cmpFold('📊 Letzter Zyklus und letztes Training', `<div class="compare">${setRows(cols, true, en.name)}</div>`, ei);
     } else {
       h += last
-        ? cmpFold('📊 Letztes Mal', `<div class="last">Letztes Mal (${fmtDate(last.date)}):${setRows([{ sets: last.sets }], false, en.name)}</div>`)
+        ? cmpFold('📊 Letztes Mal', `<div class="last">Letztes Mal (${fmtDate(last.date)}):${setRows([{ sets: last.sets }], false, en.name)}</div>`, ei)
         : en.target && en.target.own ? '<p class="last">Erstes Mal: Werte aus deinem Plan.</p>'
         : en.target && en.target.max10 == null && !body ? ''  // dann steht oben schon der Hinweis „Erstes Mal“
           : '<p class="last">Erstes Mal, noch keine Werte.</p>';
     }
     // Einfach: kein Erklärtext zur Anpassung (Fachbegriffe) – die angepassten Werte stehen direkt in den Feldern
-    h += `<p class="adjust ${feat('tr-rir-input') ? '' : 'simple-off'}" data-note="${ei}" ${en.note ? '' : 'hidden'}>${esc(en.note)}</p>`;
+    // v447 (User): Erklärung „Satz 1: … → nächster Satz …“ entfällt (en.note wird weiter berechnet, aber nicht gezeigt)
     const rirInput = feat('tr-rir-input');
     const uni = uniOn(en);  // v434
     h += uniBoxHtml(en, ei);
@@ -7330,6 +7304,25 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 450, date: '2026-12-02', items: [
+    ['Übungsfiguren: Hast du im Profil „weiblich“ gewählt, zeigt eine Frauenfigur die Übungen, auch bei Mobility und Yoga. Sie hat schmalere Schultern und Taille, eine breitere Hüfte, schlankere Arme und einen Pferdeschwanz. Die eingefärbten Muskeln bleiben gleich.'],
+  ] },
+  { v: 449, date: '2026-12-02', items: [
+    ['Design Golden Era: Am Strand liegt jetzt eine Langhantel auf der Ablage, und am Gerüst hängen Turnringe. So sind die Geräte gleich als Trainingsgeräte zu erkennen.'],
+  ] },
+  { v: 448, date: '2026-12-02', items: [
+    ['Training: Oben fehlt jetzt die Zeile mit dem Beta-Schild, dadurch bleibt mehr Platz. Die Anzahl der Sätze steht so groß und kräftig da wie die Anzahl der Übungen.'],
+  ] },
+  { v: 447, date: '2026-12-02', items: [
+    ['Training: Die Erklärungen, wie Gewicht und Wdh. errechnet werden, sind weg. Die Tabelle mit dem letzten Zyklus und dem letzten Training ist zugeklappt und öffnet bzw. schließt sich mit einem Tipp. Aufgeklappt ist sie kräftiger und hebt sich besser vom Hintergrund ab.'],
+  ] },
+  { v: 446, date: '2026-12-02', items: [
+    ['Ernährungstagebuch: Tag und Datum oben sind jetzt größer und kräftiger.'],
+    ['Ernährungstagebuch: Fügst du etwas zu einer Mahlzeit hinzu, stehen die Lebensmittel, die du schon zu dieser Mahlzeit gegessen hast, ganz oben, z. B. beim Frühstück deine Haferflocken. Darunter folgen die von anderen Mahlzeiten. Auch bei der Suche rutschen sie nach oben.'],
+  ] },
+  { v: 445, date: '2026-12-02', items: [
+    ['Rückfragen wie „Training verwerfen?“ oder „Löschen?“ erscheinen jetzt wirklich im Stil der App. Durch einen Fehler kam bisher noch das Fenster des Handys mit OK und Abbrechen.'],
+  ] },
   { v: 444, date: '2026-12-02', items: [
     ['Steigerung überarbeitet: Jede Woche richtet sich nach derselben Woche im letzten Zyklus, mit 1 Wdh. mehr je Satz. Warst du zuletzt schon besser, bleibt dieser Vorsprung erhalten. Nichts wird mehr leichter als das, was du schon geschafft hast.'],
     ['Ziel verfehlt: Knapp daneben (1 Wdh.) heißt, nächste Woche nochmal dasselbe Ziel. Deutlich daneben (im Schnitt 2 Wdh. oder mehr) heißt, die App holt Woche für Woche um 1 Wdh. auf, bis du wieder auf Kurs bist.'],
@@ -8238,10 +8231,12 @@ function beginCheck(id) {
     alert('Dieser Trainingstag hat noch keine Übungen. Lege sie unter „Plan“ an.');
     return;
   }
-  if (draft && !askOk(`Es läuft bereits ein Training (${draft.dayName}). Verwerfen und neu beginnen?`)) return;
+  // v445: nach „Ja“ nur die Startprüfung wiederholen, nicht die auslösende Aktion (die z. B. schon das Zyklus-Gefühl gespeichert hat)
+  const again = () => beginCheck(id);
+  if (draft && !askOk(`Es läuft bereits ein Training (${draft.dayName}). Verwerfen und neu beginnen?`, again)) return;
   if (ownPlan()) { startDay(id); return; }  // eigener Plan: keine Fragen vorab, es wird nichts angepasst
   const rb = restBreak();  // v365: Erholungspause läuft noch
-  if (rb && !askOk(`Deine Erholungspause läuft noch. Am besten trainierst du erst wieder ab ${fmtDate(rb.next + 'T12:00:00')}.\n\nTrotzdem jetzt mit der Intro-Woche starten?`)) return;
+  if (rb && !askOk(`Deine Erholungspause läuft noch. Am besten trainierst du erst wieder ab ${fmtDate(rb.next + 'T12:00:00')}.\n\nTrotzdem jetzt mit der Intro-Woche starten?`, again)) return;
   const pause = pauseInfo();
   if (pause && !activePlan().askEntry) { go('pausecheck', { id, days: pause.days }); return; }
   const feel = feelInfo(id);
@@ -8251,7 +8246,7 @@ function beginCheck(id) {
     if (!feat('entry-week')) { delete activePlan().askEntry; saveData(); }  // Einfach: immer mit der Intro-Woche
     else { go('entryweek', { id, w: 1 }); return; }
   }
-  if (!askSkipRound(day)) return;
+  if (!askSkipRound(day, again)) return;
   beginAfterRound(id);
 }
 
@@ -8338,7 +8333,7 @@ let skipRoundFor = null;
 
 // War der Tag in dieser Woche (Durchlauf) schon dran, während andere noch offen sind: Woche abschließen und mit ihm
 // die nächste beginnen? false = nicht starten.
-function askSkipRound(day) {
+function askSkipRound(day, rerun) {
   skipRoundFor = null;
   const ci = cycleInfo();
   const open = roundOpen(ci.cycleStart, ci.week);
@@ -8346,7 +8341,7 @@ function askSkipRound(day) {
   const next = roundAfter(ci);
   const nextLabel = next.week === 1 ? 'Intro-Woche des nächsten Zyklus' : ciLabel(toCycleInfo(next.start, next.week, next.no, cycleLenOf(next.start)));
   if (!askOk(`„${day.name}“ war in dieser Woche (${ciLabel(ci)}) schon dran. Noch offen: ${open.map(x => x.day.name).join(', ')}.\n\n` +
-    `OK = diese Woche abschließen (offene Trainings auslassen) und mit „${day.name}“ die ${nextLabel} beginnen.\nAbbrechen = nicht starten.`)) return false;
+    `OK = diese Woche abschließen (offene Trainings auslassen) und mit „${day.name}“ die ${nextLabel} beginnen.\nAbbrechen = nicht starten.`, rerun)) return false;
   skipRoundFor = day.id;
   return true;
 }
@@ -9495,8 +9490,9 @@ const actions = {
     const { id } = current.params, p = pauseInfo();
     const endedCycle = cycleInfo().cycleStart;  // wird bei „leichte Woche“/„neuer Zyklus“ beendet
     if (p) data.pauseAsked = p.id;
-    if (el.dataset.m === 'dl') actions['cyc-end']({ dataset: { m: 'newdl' } });
-    else if (el.dataset.m === 'new') actions['cyc-end']({ dataset: { m: 'new' } });
+    // v445: hier schon entschieden, deshalb ohne zweite Rückfrage (noAsk)
+    if (el.dataset.m === 'dl') actions['cyc-end']({ dataset: { m: 'newdl', noAsk: '1' } });
+    else if (el.dataset.m === 'new') actions['cyc-end']({ dataset: { m: 'new', noAsk: '1' } });
     if (el.dataset.m !== 'go' && endedCycle) { const pl = activePlan(); pl.feelSkip = [...(pl.feelSkip || []), endedCycle]; }  // Neustart nach Pause: keine Zyklus-Frage
     saveData();
     beginCheck(id);
@@ -10165,7 +10161,7 @@ ${done ? 'Die eingetragenen Sätze dieser Übung gehen verloren. ' : ''}Im Plan 
   'cyc-end-ask': () => { cycEndAsk = true; render(); },
   'cyc-end-cancel': () => { cycEndAsk = false; render(); },
   'cyc-end': el => {
-    if (!askOk('Zyklus jetzt beenden?\n\nAlle eingetragenen Trainings bleiben gespeichert.')) return;  // v350
+    if (!el.dataset.noAsk && !askOk('Zyklus jetzt beenden?\n\nAlle eingetragenen Trainings bleiben gespeichert.')) return;  // v350
     const ci = cycleInfo();
     if (el.dataset.m === 'deload') {
       if (ci.deload) { toast('Die Deload-Woche läuft schon'); return; }
@@ -11362,8 +11358,10 @@ function plainSync() {
     document.querySelectorAll('.plain-empty').forEach(el => el.classList.remove('plain-empty'));
   }
 }
-// Rückfragen und Hinweise des Browsers ebenfalls ohne Emojis
-for (const k of ['alert', 'confirm', 'prompt']) {
+// Hinweise ebenfalls ohne Emojis. v445 (Fehler, User 2026-12-02): confirm und prompt NICHT mehr umhüllen – sonst gilt
+// window.confirm !== NATIVE_CONFIRM als „Test läuft“ und askOk/uiConfirm/uiPrompt zeigten das System-Fenster statt des eigenen
+// (die eigenen Fenster sind Teil der Seite, plainNode entfernt die Emojis dort ohnehin)
+for (const k of ['alert']) {
   const orig = window[k];
   if (typeof orig === 'function') window[k] = function (msg, ...rest) { return orig.call(window, emojiOff() ? plainStrip(String(msg)) : msg, ...rest); };
 }
@@ -12064,12 +12062,10 @@ function swapNewFinish(name) {
   go(r.view, r.params);
   if (r.ctx === 'tr' && draft && draft.entries[r.ei]) {
     const en = draft.entries[r.ei];
-    if (en.sets.some(s => s.touched) && !askOk('Bereits eingetragene Sätze dieser Übung gehen verloren. Trotzdem ersetzen?')) return;
-    replaceExercise(en, name, null);
-    en.replacing = false;
-    refreshPrefat();
-    saveDraft(); render();
-    toast(`Ersetzt durch ${name}`);
+    // v445: nach „Ja“ nur das Ersetzen ausführen (nicht die ganze Aktion noch einmal – swapReturn ist dann schon weg)
+    const doIt = () => { replaceExercise(en, name, null); en.replacing = false; refreshPrefat(); saveDraft(); render(); toast(`Ersetzt durch ${name}`); };
+    if (en.sets.some(s => s.touched) && !askOk('Bereits eingetragene Sätze dieser Übung gehen verloren. Trotzdem ersetzen?', doIt)) return;
+    doIt();
   } else if (r.ctx === 'plan') {
     if (planReplaceExercise(findDay(r.params.id), Number(r.i), name)) { render(); toast(`Ersetzt durch ${name}`); }
   } else if (r.ctx === 'wiz' && wiz && wiz.swapOpen) wizSwap(name);
@@ -12261,4 +12257,15 @@ actions['uni-toggle'] = el => {
   render();
   const nb = $view.querySelector(`[data-action="uni-toggle"][data-ei="${el.dataset.ei}"]`);
   if (nb) { const d = nb.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); }
+};
+
+// v447: Vergleichstabelle im Training auf- und zuklappen (direkt im Kasten, ohne neu zu zeichnen)
+actions['cmp-fold'] = el => {
+  const box = el.closest('.cmp-fold');
+  if (!box) return;
+  const open = !box.classList.contains('open');
+  box.classList.toggle('open', open);
+  el.setAttribute('aria-expanded', String(open));
+  const en = draft && draft.entries[+el.dataset.ei];
+  if (en) { en.cmpOpen = open; saveDraft(); }
 };

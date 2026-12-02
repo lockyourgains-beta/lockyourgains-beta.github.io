@@ -1072,6 +1072,9 @@ function foodSearch(q) {
   if (!words.length) return [];
   const full = norm(q).trim().replace(/\s+/g, ' ');
   const hits = [];
+  // v446: schon bei der gerade gewählten Mahlzeit gegessen → weiter nach oben
+  const cur = typeof current !== 'undefined' && current.params && MEALS[current.params.meal] ? current.params.meal : null;
+  const use = cur ? foodMealUse(cur) : new Map();
   const check = (f, cached) => {
     const ver = LANG + (typeof I18N_FULL !== 'undefined' ? I18N_FULL.size : 0);  // neu nach Sprachwechsel / Laden von food-en.js
     let t = cached ? FOOD_TEXT.get(f) : null;
@@ -1080,7 +1083,7 @@ function foodSearch(q) {
     const g = cached ? foodGet(f.key) : f;
     const bls = f.src === 'bls';
     const ws = Math.min(...words[0].filter(w => t.text.includes(w)).map(w => foodWordScore(t, w, !bls)));
-    const score = (t.name === full ? -0.3 : 0) + ws - (g.last ? 0.5 : 0) - (g.fav ? 0.5 : 0)
+    const score = (t.name === full ? -0.3 : 0) + ws - (g.last ? 0.5 : 0) - (g.fav ? 0.5 : 0) - (use.has(g.key) ? 0.4 : 0)
       + (bls ? 0.6 + (/tiefgefroren|\bfrozen\b/.test(t.name) ? 0.3 : 0) : 0);
     hits.push([score, g]);
   };
@@ -1108,6 +1111,13 @@ function foodMealRow(m) {
     </div>`;
 }
 
+// v446: Lebensmittel, die schon bei einer Mahlzeit eingetragen wurden: Schlüssel → letztes Datum
+function foodMealUse(meal) {
+  const m = new Map();
+  for (const e of data.foodLog) if (e.meal === meal && e.key && e.key !== FOOD_FILL && !(m.get(e.key) >= e.date)) m.set(e.key, e.date);
+  return m;
+}
+
 function foodResults() {
   const q = foodQuery.trim();
   // v343 (User): zuerst die Mahlzeiten, die bei dieser Mahlzeit (z. B. Frühstück) gespeichert wurden, darunter die übrigen
@@ -1120,8 +1130,18 @@ function foodResults() {
         auf „💾 Mahlzeit speichern“. Du gibst ihr einen eigenen Namen, danach steht sie hier ganz oben und ist mit einem Tipp eingetragen.</p>` : '';
   if (!q) {
     const known = Object.keys(data.foods).map(foodGet).filter(f => f && (f.last || f.fav));
-    const favs = known.filter(f => f.fav).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const recent = known.filter(f => !f.fav).sort((a, b) => b.last - a.last).slice(0, 25);
+    // v446 (User 2026-12-02): was schon bei dieser Mahlzeit gegessen wurde, steht vorn (Favoriten) bzw. in einem eigenen Abschnitt
+    const use = cur ? foodMealUse(cur) : new Map();
+    const favs = known.filter(f => f.fav).sort((a, b) => (use.has(b.key) - use.has(a.key)) || a.name.localeCompare(b.name, 'de'));
+    const here = [...use.keys()].map(foodGet).filter(f => f && !f.fav)
+      .sort((a, b) => use.get(b.key).localeCompare(use.get(a.key)) || (b.last || 0) - (a.last || 0)).slice(0, 25);
+    const hereKeys = new Set(here.map(f => f.key));
+    const recent = known.filter(f => !f.fav && !hereKeys.has(f.key)).sort((a, b) => b.last - a.last).slice(0, 25);
+    if (here.length) {
+      return mealsHtml + (favs.length ? `<p class="food-sec">⭐ Favoriten</p>${favs.map(foodHit).join('')}` : '')
+        + `<p class="food-sec">🕘 Zuletzt bei ${esc(mealLabel(cur))}</p>${here.map(foodHit).join('')}`
+        + (recent.length ? `<p class="food-sec">🕘 Zuletzt bei anderen Mahlzeiten</p>${recent.map(foodHit).join('')}` : '');
+    }
     if (!favs.length && !recent.length) {
       return mealsHtml + `<p class="hint explain">Tipp den Namen ein, z. B. „Haferflocken“ oder „Skyr“. Die App sucht in über 7.000 Lebensmitteln
         mit Durchschnittswerten (eigene Grundliste und Bundeslebensmittelschlüssel), auf Wunsch auch online in Open Food Facts

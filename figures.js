@@ -1,6 +1,6 @@
 /* LockYourGains | © 2026 Alexander Hundt | Alle Rechte vorbehalten – siehe LICENSE */
 // v393: Übungsfiguren (v396: auch Mobility und Yoga) – detaillierte Figur je Übung in der passenden Haltung mit Gerät (Ziel rot, mit dabei orange).
-// Erzeugt aus den Entwurfsdateien in trainings-app-entwurf/figuren (fig3, mmseg, fig4, kit, scA–scC). Alles gekapselt, nach außen nur exFigHas / exFigSvg / exFigMob / exFigYoga.
+// Erzeugt aus den Entwurfsdateien in trainings-app-entwurf/figuren (fig3, mmseg, fig4, kit, female, scA–scC). Alles gekapselt, nach außen nur exFigHas / exFigSvg / exFigMob / exFigYoga.
 (() => {
 // ===== fig3.js =====
 /* Prototyp 2: anatomische Figur von der Seite (Stil wie die Muskelkarte), in Pose gestellt, ohne Animation.
@@ -277,6 +277,88 @@ const mat = (x0 = 14, x1 = 226) => rect(x0, GY - 3, x1 - x0, 3, 'mat', 1.5);
 // Drehpfeil um eine senkrechte Achse (flache Ellipse vor dem Körper), dir 1 = nach rechts
 const turnA = (cx, cy, rx, ry = rx * .32, dir = 1) => { const a = [cx - rx * dir, cy], b = [cx + rx * dir, cy];
   return `<path d="M${f1(a[0])},${f1(a[1])} A${rx},${ry} 0 0 ${dir > 0 ? 0 : 1} ${f1(b[0])},${f1(b[1])}" class="mv"/>` + arrowHead(b, [0, -1]); };
+// ===== female.js =====
+/* v450 (User 2026-12-02): Frauenfigur. Ist im Profil „weiblich“ gewählt, werden alle Umrisse und Muskelflächen der Figuren
+   (Seitenansicht SEG, Front/Rücken FB_SKIN + MMSEG, Drehpunkte FB_PIV/FB_HAND) nach einer typisch weiblichen Körperstatur umgeformt:
+   schmalere Schultern und Taille, breitere Hüfte, schlankere Arme und Unterschenkel, von der Seite flacherer Brustkorb und runderes
+   Gesäß, etwas kleinerer Kopf – dazu ein Pferdeschwanz (Seite und Rücken). Keine Geschlechtsmerkmale. Die Originale bleiben erhalten;
+   figBodySet(true/false) schaltet um (die Schnittstelle fragt vor jedem Bild profileSex() der App ab). */
+const warpPath = (d, fn) => d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (_, x, y) => { const [a, b] = fn(+x, +y); return `${f1(a)},${f1(b)}`; });
+const lerpTab = (tab, v) => {  // stückweise linear, tab = [[stelle, wert], …] aufsteigend
+  if (v <= tab[0][0]) return tab[0][1];
+  for (let i = 1; i < tab.length; i++) if (v <= tab[i][0]) { const [a, fa] = tab[i - 1], [b, fb] = tab[i]; return fa + (fb - fa) * (v - a) / (b - a); }
+  return tab[tab.length - 1][1];
+};
+const FEM_CLONE = o => JSON.parse(JSON.stringify(o));
+const FEM_ORIG = { SEG: FEM_CLONE(SEG), FB_SKIN: { ...FB_SKIN }, MMSEG: FEM_CLONE(MMSEG), FB_PIV: FEM_CLONE(FB_PIV), FB_HAND: [...FB_HAND] };
+// Seitenansicht, Rumpf (Ursprung Hüfte, Schulter bei y = −52, +x = vorne): vorne flacher, hinten am Gesäß runder
+const FEM_SIDE_FRONT = [[-62, 1], [-56, .9], [-48, .86], [-36, .88], [-22, .92], [-8, .98], [10, 1]];
+const FEM_SIDE_BACK = [[-62, 1], [-56, .94], [-40, .92], [-22, .93], [-12, 1.02], [-5, 1.13], [8, 1.12]];
+const FEM_SIDE = {
+  torso: (x, y) => [x * lerpTab(x >= 0 ? FEM_SIDE_FRONT : FEM_SIDE_BACK, y), y],
+  upper: (x, y) => [x * .86, y], fore: (x, y) => [x * .88, y],
+  thigh: (x, y) => [x * (x < 0 ? lerpTab([[6, 1.08], [22, 1.02]], y) : 1.02), y],  // oben hinten etwas voller (Übergang zum Gesäß)
+  shin: (x, y) => [x * .9, y], foot: (x, y) => [x * .92, y * .95],
+};
+// Front/Rücken (rechte Hälfte, Mitte x = 50): Halbbreite je Höhe – Kopf, Schultern und Taille schmaler, Hüfte breiter
+const FEM_FB_K = [[0, .95], [28, .95], [36, .88], [60, .88], [82, .84], [96, 1], [108, 1.11], [124, 1.09], [144, 1], [230, 1]];
+const FEM_SH = (73 - 50) * (.88 - 1);  // Arme rücken mit den Schultern nach innen
+const fbW = (x, y) => [50 + (x - 50) * lerpTab(FEM_FB_K, y), y];
+const FEM_FB = {
+  torso: fbW, thigh: fbW,
+  upper: (x, y) => [75.5 + (x - 75.5) * .86 + FEM_SH, y],
+  fore: (x, y) => [79.5 + (x - 79.5) * .88 + FEM_SH, y],
+  shin: (x, y) => [63 + (x - 63) * .9, y],
+};
+function femBuild() {
+  const seg = FEM_CLONE(FEM_ORIG.SEG);
+  for (const [k, S] of Object.entries(seg)) {
+    const fn = FEM_SIDE[k];
+    if (!fn) continue;
+    S.skin = warpPath(S.skin, fn);
+    S.mus = (S.mus || []).map(([m, d]) => [m, warpPath(d, fn)]);
+    if (S.hand) S.hand = [S.hand[0] * .9, S.hand[1], S.hand[2] * .9, S.hand[3] * .92];
+  }
+  seg.torso.head = [seg.torso.head[0], seg.torso.head[1], 9.1];
+  const skin = {}, mm = {};
+  for (const [k, d] of Object.entries(FEM_ORIG.FB_SKIN)) skin[k] = FEM_FB[k] ? warpPath(d, FEM_FB[k]) : d;
+  for (const [v, segs] of Object.entries(FEM_ORIG.MMSEG)) {
+    mm[v] = {};
+    for (const [k, list] of Object.entries(segs)) mm[v][k] = FEM_FB[k] ? list.map(([m, d]) => [m, warpPath(d, FEM_FB[k])]) : list;
+  }
+  const P = FEM_ORIG.FB_PIV;
+  const piv = { sh: [P.sh[0] + FEM_SH, P.sh[1]], el: [P.el[0] + FEM_SH, P.el[1]], hip: fbW(P.hip[0], P.hip[1]), knee: [...P.knee] };
+  return { SEG: seg, FB_SKIN: skin, MMSEG: mm, FB_PIV: piv, FB_HAND: [FEM_ORIG.FB_HAND[0] + FEM_SH, FEM_ORIG.FB_HAND[1]] };
+}
+let FEM = false, FEM_DATA = null;
+function figBodySet(f) {
+  f = !!f;
+  if (f === FEM) return;
+  FEM = f;
+  const src = f ? (FEM_DATA || (FEM_DATA = femBuild())) : FEM_ORIG;
+  for (const k of Object.keys(SEG)) delete SEG[k];
+  Object.assign(SEG, FEM_CLONE(src.SEG));
+  Object.assign(FB_SKIN, src.FB_SKIN);
+  for (const v of Object.keys(src.MMSEG)) MMSEG[v] = FEM_CLONE(src.MMSEG[v]);
+  for (const k of Object.keys(src.FB_PIV)) FB_PIV[k] = [...src.FB_PIV[k]];
+  FB_HAND[0] = src.FB_HAND[0]; FB_HAND[1] = src.FB_HAND[1];
+}
+// Haare: Seite = Kappe über Oberkopf/Hinterkopf + Pferdeschwanz (Rumpf-Koordinaten, Kopf bei 1.5|−71, r 9.1); Rücken = ganzer
+// Hinterkopf + Zopf; vorne = Haaransatz oben am Kopf (Figur-Koordinaten der rechten Hälfte, Kopf um 50|16)
+const FEM_TAIL_SIDE = 'M-3.5,-79.5 Q-11,-81 -13.8,-74 Q-16.2,-66 -13,-57.5 Q-11.2,-62 -10.4,-66 Q-9,-71.5 -4,-73.5 Z';
+const FEM_CAP_SIDE = 'M-5.8,-64.9 A9.5,9.5 0 0 1 6,-79.4 Q1.5,-78 -1.6,-75.6 Q-4.8,-72 -5.8,-64.9 Z';
+const FEM_HAIR_BACK = '<ellipse cx="50" cy="14.6" rx="9.4" ry="11.4" class="hair"/><path class="hair" d="M46.6,18 Q50,16 53.4,18 Q55.4,27 51.8,37.5 Q50,39.5 48.2,37.5 Q44.6,27 46.6,18 Z"/><rect x="46.8" y="23" width="6.4" height="2.6" rx="1.2" class="hair2"/>';
+const FEM_HAIR_FRONT = '<path class="hair" d="M40.6,15 Q40.2,3.2 50,3 Q59.8,3.2 59.4,15 Q56.5,8.8 50,8.6 Q43.5,8.8 40.6,15 Z"/>';
+const torsoSkinBase = torsoSkin;
+torsoSkin = (J, P) => !FEM ? torsoSkinBase(J, P) : torsoG(J, P, `<g transform="rotate(${P.head || 0} 0 -58)"><path class="hair" d="${FEM_TAIL_SIDE}"/></g>`)
+  + torsoSkinBase(J, P) + torsoG(J, P, `<g transform="rotate(${P.head || 0} 0 -58)"><path class="hair" d="${FEM_CAP_SIDE}"/></g>`);
+const fbFigureBase = fbFigure;
+fbFigure = (P, m) => {
+  const h = fbFigureBase(P, m);
+  if (!FEM) return h;
+  const tilt = P.headTilt ? `rotate(${-P.headTilt} 50 29)` : '', lean = P.lean ? `rotate(${P.lean} 50 111)` : '';
+  return h.replace(/<\/g>$/, `<g transform="${lean} ${tilt}">${P.view === 'back' ? FEM_HAIR_BACK : FEM_HAIR_FRONT}</g></g>`);
+};
 // ===== scA.js =====
 const SC = [];
 const side = (n, ex, p, s, pose, eq) => SC.push({ n, ex, p, s, view: 'side', pose, eq });
@@ -967,6 +1049,8 @@ yf('meditation', [], [], SEATX);
 ys('bodyscan', [], [], SAVA, J => ({ front: lineA([J.sh[0] - 30, 150], [J.ankle[0] + 10, 150]) + `<circle cx="${f1(J.sh[0] - 22)}" cy="150" r="3" class="mvh"/>` }));
 
 // ===== Schnittstelle für die App =====
+// v450: Figur passend zum Geschlecht im Profil (female.js) – vor jedem Bild abgefragt
+const figSync = () => { try { figBodySet(typeof profileSex === 'function' && profileSex() === 'f'); } catch (e) { /* ohne App: Männerfigur */ } };
 const BYNAME = new Map();
 SC.forEach(sc => sc.ex.forEach(n => BYNAME.set(String(n).trim().toLowerCase(), sc)));
 let N = 0;
@@ -975,6 +1059,7 @@ window.exFigHas = name => BYNAME.has(String(name || '').trim().toLowerCase());
 window.exFigSvg = (name, mus, label = '') => {
   const sc = BYNAME.get(String(name || '').trim().toLowerCase());
   if (!sc) return '';
+  figSync();
   const s2 = mus ? { ...sc, p: [...mus.primary], s: [...mus.secondary] } : sc;
   let svg;
   try { svg = sceneSvg(s2); } catch (e) { return ''; }
@@ -985,6 +1070,7 @@ window.exFigSvg = (name, mus, label = '') => {
 };
 // v396: Mobility (SCM, Schlüssel = MOB_EX.id) und Yoga (SCY, Schlüssel = YOGA_POSES.id): Bild + Bereiche für die Legende
 const sceneOut = (sc, label) => {
+  figSync();
   let svg;
   try { svg = sceneSvg(sc); } catch (e) { return null; }
   if (sc.pose && sc.pose.noGround) svg = svg.replace(/<line x1="6" y1="190"[^>]*\/>/, '');
