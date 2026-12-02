@@ -5305,3 +5305,8 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 .pose-tab td { padding: 5px 6px 5px 0; border-top: 1px solid var(--line); vertical-align: top; }
 .pose-tab td.no { color: var(--muted); font-weight: 700; }
 .pose-card .warn { color: var(--warn-text, var(--warn)); }
+
+/* v454: Bewegung der Übungsfigur – Knopf zum Anhalten/Abspielen */
+.lib-fig.fig-anim { position: relative; }
+.fig-play { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0;
+  border-radius: 50%; background: color-mix(in srgb, var(--text) 12%, var(--card)); color: var(--text); font-size: 15px; cursor: pointer; }

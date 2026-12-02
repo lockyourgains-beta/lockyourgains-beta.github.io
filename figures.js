@@ -1,6 +1,6 @@
 /* LockYourGains | © 2026 Alexander Hundt | Alle Rechte vorbehalten – siehe LICENSE */
 // v393: Übungsfiguren (v396: auch Mobility und Yoga) – detaillierte Figur je Übung in der passenden Haltung mit Gerät (Ziel rot, mit dabei orange).
-// Erzeugt aus den Entwurfsdateien in trainings-app-entwurf/figuren (fig3, mmseg, fig4, kit, female, scA–scC). Alles gekapselt, nach außen nur exFigHas / exFigSvg / exFigMob / exFigYoga.
+// Erzeugt aus den Entwurfsdateien in trainings-app-entwurf/figuren (fig3, mmseg, fig4, kit, female, scA–scC, anim). Alles gekapselt, nach außen nur exFigHas / exFigSvg / exFigMob / exFigYoga.
 (() => {
 // ===== fig3.js =====
 /* Prototyp 2: anatomische Figur von der Seite (Stil wie die Muskelkarte), in Pose gestellt, ohne Animation.
@@ -1047,6 +1047,52 @@ yf('boxbreath', [], ['brust', 'bauch'], SEATX, J => { const x = J.hip[0] + 50, y
 yf('sitali', [], ['brust'], SEATX, breath);
 yf('meditation', [], [], SEATX);
 ys('bodyscan', [], [], SAVA, J => ({ front: lineA([J.sh[0] - 30, 150], [J.ankle[0] + 10, 150]) + `<circle cx="${f1(J.sh[0] - 22)}" cy="150" r="3" class="mvh"/>` }));
+// ===== anim.js =====
+/* v454 (User 2026-12-02): Bewegung der Übungsfiguren – Prototyp mit 10 Übungen.
+   ANIM[Szenenname] = { start, t, at }: at(P, u) liefert die Pose bei u (0 = Pose der Szene, also das bisherige Standbild,
+   1 = die andere Endstellung); start (0/1) = wo eine Wiederholung beginnt; t = [halten am Start, hin, halten, zurück] in Sekunden.
+   Zwischenbilder: alle Zahlen der Pose werden überblendet (lerpPose); wo Hand und Gerät gekoppelt sind, rechnet at() die Hand je Bild neu. */
+function lerpPose(a, b, u) {
+  if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * u;
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) return a.map((x, i) => lerpPose(x, b[i], u));
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const o = { ...a };
+    for (const k of Object.keys(b)) o[k] = k in a ? lerpPose(a[k], b[k], u) : b[k];
+    return o;
+  }
+  return u < .5 ? a : b;
+}
+const ANIM = {};
+const anim = (name, start, t, at) => { ANIM[name] = { start, t, at }; };
+const lerp2 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+
+// Kniebeuge: Standbild unten, Start oben; Hände bleiben an der Stange auf dem Rücken
+const SQ_TOP = { ...SQ, leg: [86, 93], torso: -86 };
+anim('Kniebeugen, Langhantel', 1, [.5, 1.1, .25, .9], (P, u) => { const Q = lerpPose(SQ, SQ_TOP, u); return { ...P, ...Q, arm: sqPrep(Q) }; });
+// Kreuzheben: Standbild unten = Start, Arme hängen senkrecht, Stange in den Händen
+anim('Kreuzheben', 0, [.4, 1, .4, 1.2], (P, u) => lerpPose(P, { ...P, leg: [88, 92], torso: -88, arm: [92, 90] }, u));
+// Latziehen (von hinten, sitzend): Standbild gezogen, Start mit Armen oben
+anim('Latziehen', 1, [.4, .9, .3, 1.2], (P, u) => lerpPose(P, { ...P, armR: [165, 8] }, u));
+// Schulterdrücken: Standbild Stange vor den Schultern = Start, oben fast gestreckt
+anim('Schulterdrücken, Langhantel', 0, [.4, .9, .3, 1.1], (P, u) => lerpPose(P, { ...P, armR: [170, 6] }, u));
+// Rudern vorgebeugt: Standbild gezogen, Start mit hängenden Armen
+anim('Rudern Langhantel vorgebeugt', 1, [.4, .8, .3, 1.1], (P, u) => {
+  const hang = pose3({ ...P, arm: [92, 90] }).hand, pull = P.arm.to;
+  return { ...P, arm: hd(...lerp2(pull, hang, u), 1) };
+});
+// Curls: Standbild gebeugt, Start mit hängenden Armen
+anim('Bizepscurls Langhantel', 1, [.4, .9, .3, 1.2], (P, u) => lerpPose(P, { ...P, arm: [88, 90] }, u));
+// Seitheben (von vorn): Standbild oben, Start mit hängenden Armen
+anim('Seitheben, Kurzhanteln', 1, [.4, .9, .3, 1.2], (P, u) => lerpPose(P, { ...P, armR: [9, 3] }, u));
+// Ausfallschritte: Standbild unten, Start oben (beide Füße bleiben stehen, die Hüfte geht hoch)
+anim('Ausfallschritte, Kurzhanteln', 1, [.4, 1, .25, .9], (P, u) => lerpPose(P, { ...P, hip: [110, 110] }, u));
+// Hip Thrust: Standbild oben, Start unten; Schultern bleiben auf der Bank, die Hände an der Stange über der Hüfte
+anim('Hip Thrust', 1, [.4, .8, .5, 1], (P, u) => {
+  const Q = lerpPose(P, { ...P, hip: [128, 148], torso: 209 }, u);
+  return { ...Q, arm: hd(Q.hip[0] - 4, Q.hip[1] - 18, 1) };
+});
+// Bankdrücken (von oben): Standbild Stange auf der Brust; oben zeigen die Arme zur Kamera (verkürzt)
+anim('Bankdrücken Flachbank, Langhantel (von oben)', 1, [.4, 1.1, .3, .9], (P, u) => lerpPose(P, { ...P, armR: [90, 0, .85, .12] }, u));
 
 // ===== Schnittstelle für die App =====
 // v450: Figur passend zum Geschlecht im Profil (female.js) – vor jedem Bild abgefragt
@@ -1056,11 +1102,14 @@ SC.forEach(sc => sc.ex.forEach(n => BYNAME.set(String(n).trim().toLowerCase(), s
 let N = 0;
 window.exFigHas = name => BYNAME.has(String(name || '').trim().toLowerCase());
 // mus = { primary:Set, secondary:Set } aus der Muskelkarte (gleiche Farben wie dort) oder null = Muskeln der Szene
-window.exFigSvg = (name, mus, label = '') => {
+// v454: u = Stelle in der Bewegung (0 = Standbild, 1 = andere Endstellung, siehe anim.js); ohne u das Standbild
+window.exFigSvg = (name, mus, label = '', u = null) => {
   const sc = BYNAME.get(String(name || '').trim().toLowerCase());
   if (!sc) return '';
   figSync();
-  const s2 = mus ? { ...sc, p: [...mus.primary], s: [...mus.secondary] } : sc;
+  const A = u != null && ANIM[sc.n];
+  let s2 = mus ? { ...sc, p: [...mus.primary], s: [...mus.secondary] } : sc;
+  if (A) s2 = { ...s2, pose: A.at(sc.pose, Math.max(0, Math.min(1, u))) };
   let svg;
   try { svg = sceneSvg(s2); } catch (e) { return ''; }
   if (sc.pose && sc.pose.noGround) svg = svg.replace(/<line x1="6" y1="190"[^>]*\/>/, '');
@@ -1078,6 +1127,8 @@ const sceneOut = (sc, label) => {
   svg = svg.replace(/(#|id=")t(lo|up|nk)\b/g, `$1${id}$2`).replace('<svg ', `<svg class="xfig" role="img" aria-label="${String(label).replace(/"/g, '&quot;')}" `);
   return { svg, p: sc.p || [], s: sc.s || [], arrows: svg.includes('class="mv"') };
 };
+// v454: Bewegung vorhanden? { start, t } (Zeiten in Sekunden) oder null
+window.exFigAnimSpec = name => { const sc = BYNAME.get(String(name || '').trim().toLowerCase()), A = sc && ANIM[sc.n]; return A ? { start: A.start, t: A.t.slice() } : null; };
 window.exFigMob = (id, label = '') => SCM[id] ? sceneOut(SCM[id], label) : null;
 window.exFigYoga = (id, label = '') => SCY[id] ? sceneOut(SCY[id], label) : null;
 })();

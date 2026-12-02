@@ -6544,16 +6544,63 @@ function renderLibrary() {
 }
 
 // v393: neue Übungsfigur aus figures.js; Muskeln wie in der Muskelkarte darunter (Ganzkörper: Muskeln der Szene)
-function exFigHtml(name) {
-  if (typeof exFigSvg !== 'function' || !name) return '';
+// Szene, Muskeln und Beschriftung einer Übungsfigur (eigene Übung: Figur der ähnlichen Übung)
+function exFigArgs(name) {
+  if (typeof exFigSvg !== 'function' || !name) return null;
   const c = customExercise(name), key = exFigHas(name) ? name : c && c.like && exFigHas(c.like) ? c.like : '';
-  if (!key) return '';
+  if (!key) return null;
   const e = libEntry(name);
   const t = !e ? {} : typeof shortFor === 'function' ? shortFor(e.name, e.pattern) : FIG_TEXT[e.pattern] || {};
   const g = groupOf(planExercise(name) || { name });
   const m = g !== 'ganzkoerper' && typeof mmMuscles === 'function' ? mmMuscles(name, t.also) : null;
-  return exFigSvg(key, m, exDisp(name));
+  return { key, m, label: exDisp(name) };
 }
+function exFigHtml(name, u = null) {
+  const a = exFigArgs(name);
+  return a ? exFigSvg(a.key, a.m, a.label, u) : '';
+}
+/* v454 (User 2026-12-02): Bewegung der Übungsfigur (Prototyp, 10 Übungen, siehe anim.js im Entwurfsordner). Auf der Übungsseite läuft
+   eine ruhige Schleife: am Start halten, hin, kurz halten, zurück (Zeiten aus exFigAnimSpec), weich beschleunigt und gebremst. Knopf
+   unten rechts pausiert (profile.figAnim = 'off' | 'on'); bei „Bewegung reduzieren“ startet sie erst nach einem Tipp. */
+const figAnimSpecOf = name => { const a = typeof exFigAnimSpec === 'function' && exFigArgs(name); return a ? exFigAnimSpec(a.key) : null; };
+const figAnimPaused = () => { const v = data.profile && data.profile.figAnim; return v === 'off' || (v !== 'on' && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches); };
+function figCardHtml(name, fallback) {
+  const svg = exFigHtml(name), spec = svg && figAnimSpecOf(name);
+  if (!spec) return `<div class="card lib-fig">${svg || fallback}</div>`;
+  setTimeout(figAnimStart, 0);
+  return `<div class="card lib-fig fig-anim" data-fig-anim="${esc(name)}">${svg}
+      <button class="fig-play" data-action="fig-anim" aria-label="${figAnimPaused() ? 'Bewegung abspielen' : 'Bewegung anhalten'}">${figAnimPaused() ? '▶' : '❚❚'}</button></div>`;
+}
+let figAnimRun = null;
+function figAnimStart() {
+  const box = document.querySelector('[data-fig-anim]');
+  if (!box || (figAnimRun && figAnimRun.box === box)) return;
+  const name = box.dataset.figAnim, a = exFigArgs(name), spec = a && exFigAnimSpec(a.key);
+  if (!spec) return;
+  const run = figAnimRun = { box };
+  const T = spec.t.reduce((x, y) => x + y, 0), ease = x => x * x * (3 - 2 * x);
+  const pAt = s => {
+    const [h0, m1, h1, m2] = spec.t;
+    s %= T;
+    if (s < h0) return 0; s -= h0;
+    if (s < m1) return ease(s / m1); s -= m1;
+    if (s < h1) return 1; s -= h1;
+    return 1 - ease(Math.min(1, s / m2));
+  };
+  let t0 = performance.now(), last = 0, shown = null;
+  const draw = u => { const old = box.querySelector('svg.xfig'); if (old) old.outerHTML = exFigSvg(a.key, a.m, a.label, u); shown = u; };
+  const step = now => {
+    if (figAnimRun !== run || !box.isConnected) { if (figAnimRun === run) figAnimRun = null; return; }
+    if (figAnimPaused()) { if (shown !== null) draw(null), shown = null; t0 = now; }
+    else if (now - last > 33 && !document.hidden) {
+      const r = box.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < innerHeight) { last = now; const p = pAt((now - t0) / 1000); draw(spec.start ? 1 - p : p); }
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+// (Knopf: actions['fig-anim'] am Dateiende, actions gibt es hier noch nicht)
 
 function renderLibEx({ name }) {
   const e = libEntry(name);
@@ -6571,7 +6618,7 @@ function renderLibEx({ name }) {
         `<button class="vchip ${kindK === k ? 'on' : ''}" data-action="lib-kind" data-name="${esc(name)}" data-k="${k}">${label}${k === base ? ' <small>(Standard)</small>' : ''}</button>`).join('')}</div>
       <p class="hint nut-small">Gilt für diese Übung in allen Plänen. Davon hängen Wiederholungsbereich, Verteilung der Sätze, Pausen und Tank ab.</p>
     </div>` : '';
-  return `<div class="card lib-fig">${exFigHtml(name) || libFigure(name, true)}</div>
+  return `${figCardHtml(name, libFigure(name, true))}
     ${typeof muscleMapHtml === 'function' ? muscleMapHtml(name, t.also) : ''}
     <div class="lib-chips"><span class="lib-chip">${kind}</span>${group ? `<span class="lib-chip">${group}</span>` : ''}</div>
     ${e.note ? `<p class="lib-note">${esc(e.note)}</p>` : ''}
@@ -6640,7 +6687,7 @@ function renderCustomEx(c, e) {
   const t = !e ? {} : typeof shortFor === 'function' ? shortFor(c.like, e.pattern) : FIG_TEXT[e.pattern] || {};
   const trained = data.sessions.some(s => s.entries.some(en => nameKey(en.name) === nameKey(c.name)));
   const xf = exFigHtml(c.name);
-  let h = xf || e ? `<div class="card lib-fig">${xf || libFigure(c.name, true)}</div>` : '';
+  let h = xf || e ? figCardHtml(c.name, libFigure(c.name, true)) : '';  // v454: mit Bewegung, wenn es eine gibt
   if (typeof muscleMapHtml === 'function') h += muscleMapHtml(c.name, t.also);  // v314: Muskelkarte
   h += `<div class="lib-chips"><span class="lib-chip">★ Eigene Übung</span><span class="lib-chip">${KINDS[c.kind]}</span>
       <span class="lib-chip">${MUSCLES[c.group] || ''}</span></div>
@@ -7304,6 +7351,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 454, date: '2026-12-02', items: [
+    ['Übungsbibliothek (Test): Bei zehn Übungen bewegt sich die Figur jetzt, z. B. Kniebeugen, Kreuzheben, Bankdrücken, Latziehen und Hip Thrust. Mit dem Knopf unten rechts in der Figur hältst du die Bewegung an oder startest sie wieder.'],
+  ] },
   { v: 453, date: '2026-12-02', items: [
     ['Videos: Neue Werkzeuge. Mit „📐 Winkel“ tippst du drei Punkte an, z. B. Hüfte, Knie und Knöchel, und siehst den Winkel in Grad. Mit „🎯 Hantelweg“ verfolgst du die Hantel Bild für Bild und siehst ihre Spur. Linien richtet die App jetzt schon bis 10° Abweichung gerade aus.'],
     ['Videos (Test): Die automatische Technikkontrolle erkennt deinen Körper im Video, zeichnet ein Skelett darüber und wertet jede Wiederholung aus: Tempo und je nach Übung Tiefe, Winkel, Bewegungsumfang und Schwung. Das läuft nur auf deinem Handy. Beim ersten Mal lädt die App dafür einmalig etwa 19 MB.'],
@@ -12278,4 +12328,13 @@ actions['cmp-fold'] = el => {
   el.setAttribute('aria-expanded', String(open));
   const en = draft && draft.entries[+el.dataset.ei];
   if (en) { en.cmpOpen = open; saveDraft(); }
+};
+
+// v454: Bewegung der Übungsfigur anhalten/abspielen (siehe figAnimStart)
+actions['fig-anim'] = el => {
+  data.profile = data.profile || {};
+  data.profile.figAnim = figAnimPaused() ? 'on' : 'off';
+  saveData();
+  el.textContent = figAnimPaused() ? '▶' : '❚❚';
+  el.setAttribute('aria-label', figAnimPaused() ? 'Bewegung abspielen' : 'Bewegung anhalten');
 };
