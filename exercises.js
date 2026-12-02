@@ -18,7 +18,7 @@ const EXERCISE_LIST = [
   ['Bankdrücken Schrägmaschine', N, 'brust'],
   ['Bankdrücken Negativbank (Langhantel)', G, 'brust'],
   ['Bankdrücken Negativbank (Kurzhantel)', N, 'brust'],
-  ['Bankdrücken enger Griff', N, 'brust'],
+  ['Bankdrücken enger Griff', N, 'trizeps'],  // v442: Ziel Trizeps (wie im Text)
   ['Bankdrücken Floor Press', N, 'brust'],
   ['Brustpresse Maschine', N, 'brust'],
   ['Brustpresse Maschine eng', N, 'brust'],
@@ -38,7 +38,7 @@ const EXERCISE_LIST = [
   ['Dips (Brust)', N, 'brust'],  // v412 (User 2026-11-30): normale Übung statt Grundübung
   ['Dips assistiert (Maschine)', N, 'brust'],
   ['Liegestütze', N, 'brust'],
-  ['Liegestütze eng', N, 'brust'],
+  ['Liegestütze eng', N, 'trizeps'],  // v442: Ziel Trizeps (wie im Text)
   ['Liegestütze erhöht', N, 'brust'],
   ['Überzüge / Pullover (Kurzhantel)', A, 'lat'],
   // Brust zu Hause
@@ -368,7 +368,10 @@ const EXERCISE_LIST = [
 // Ohne Eintrag kein Label (Halteübungen, Ganzkörper, Ausdauer). Angezeigt in der Bibliothek, genutzt vom Plan-Assistenten:
 // jede Muskelgruppe soll über die Woche beide Bereiche abdecken.
 const EX_PROFILE_WHY = {
-  press_bar: ['M', "Die Stange auf der Brust begrenzt die Dehnung, der Widerstand verteilt sich über die ganze Bewegung."],
+  // v439 (User 2026-12-01): Langhantel und Multipresse wie Kurzhantel „Last in der Dehnung“ – am schwersten ist auch hier der untere Teil,
+  // nur die Tiefe ist etwas geringer. Enger Griff zielt auf den Trizeps und bleibt ausgeglichen (press_close).
+  press_bar: ['L', "Am schwersten unten, wenn die Stange auf der Brust liegt und die Brust gedehnt ist. Mit Kurzhanteln geht es noch etwas tiefer."],
+  press_close: ['M', "Der enge Griff zielt auf den Trizeps, der dabei kaum gedehnt wird. Der Widerstand verteilt sich über die ganze Bewegung."],
   press_db: ['L', "Kurzhanteln erlauben eine tiefere Dehnung, am schwersten ist der untere Teil der Bewegung."],
   press_machine: ['M', "Die Maschine führt die Bewegung, der Widerstand bleibt über die Bewegung recht gleichmäßig."],
   floor: ['S', "Der Boden stoppt die Bewegung vor der Dehnung, belastet wird vor allem der obere Teil."],
@@ -377,7 +380,7 @@ const EX_PROFILE_WHY = {
   db_fly: ['L', "Mit Kurzhanteln ist der Widerstand unten am größten, wo die Brust gedehnt ist, oben fast null."],
   crossover: ['S', "Der Kabelzug zieht am stärksten, wenn die Hände vor dem Körper zusammenkommen."],
   dips: ['L', "Am schwersten unten in der tiefsten Position, wo Brust und vordere Schulter gedehnt sind."],
-  pushup: ['M', "Wie Bankdrücken am schwersten unten, der Boden begrenzt aber die Dehnung."],
+  pushup: ['L', "Wie Bankdrücken am schwersten unten, wenn die Brust kurz über dem Boden und gedehnt ist."],  // v440: wie Langhantel-Bankdrücken
   band: ['S', "Ein Band zieht am stärksten, wenn es am weitesten gedehnt ist, also am Ende der Bewegung."],
   pullover: ['L', "Am schwersten, wenn die Arme hinter dem Kopf sind und der Lat gedehnt ist."],
   straightarm: ['L', "Vom hohen Kabel ist der Widerstand oben am größten, wenn die Arme vorne oben sind und der Lat gedehnt ist."],
@@ -409,10 +412,10 @@ const EX_PROFILE_WHY = {
   skull: ['L', "Am schwersten unten am Kopf, der lange Trizepskopf ist durch den angehobenen Arm schon etwas gedehnt."],
   tri_mid: ['M', "Der Widerstand verteilt sich über die Bewegung, der Arm ist neben oder vor dem Körper."],
   kickback: ['S', "Am schwersten oben bei gestrecktem Arm, unten fast keine Last."],
-  squat: ['M', "Am schwersten unten, die Last verteilt sich aber über eine lange Bewegung von tief bis gestreckt."],
+  squat: ['L', "Am schwersten unten in der tiefen Position, wo Quadrizeps, Gesäß und Adduktoren gedehnt sind (Kubo 2019: tiefe Kniebeugen bringen mehr fürs Gesäß)."],  // v440
   hack: ['L', "Die Maschine erlaubt sehr tiefe Positionen mit hoher Last unten, wo der Quadrizeps gedehnt ist."],
   box: ['S', "Die Box begrenzt die Tiefe, die tiefe, gedehnte Position fällt weg."],
-  legpress: ['M', "Je nach Tiefe recht gleichmäßige Last, am schwersten unten."],
+  legpress: ['L', "Am schwersten unten, wenn die Knie stark gebeugt und Quadrizeps und Gesäß gedehnt sind. Wie tief es geht, hängt vom Sitz ab."],  // v440
   legext: ['S', "Am schwersten oben bei gestrecktem Knie, die Dehnung unten ist wenig belastet."],
   lunge: ['L', "Am schwersten unten in der tiefen Position, mit viel Dehnung für Gesäß und vorderen Oberschenkel."],
   stepup: ['M', "Die Last verteilt sich über die Bewegung, die Tiefe hängt von der Kastenhöhe ab."],
@@ -447,7 +450,7 @@ const EX_PROFILE = {
   "Bankdrücken Schrägmaschine": 'press_machine',
   "Bankdrücken Negativbank (Langhantel)": 'press_bar',
   "Bankdrücken Negativbank (Kurzhantel)": 'press_db',
-  "Bankdrücken enger Griff": 'press_bar',
+  "Bankdrücken enger Griff": 'press_close',
   "Bankdrücken Floor Press": 'floor',
   "Brustpresse Maschine": 'press_machine',
   "Brustpresse Maschine eng": 'press_machine',
@@ -676,7 +679,7 @@ const EX_PROFILE = {
   "Sissy Squats": 'sissy',
   "Nordic Hamstring Curls": 'nordic',
   "Kniebeugen Eigengewicht": 'squat',
-  "Einbeinige Kniebeugen zum Stuhl": 'squat',
+  "Einbeinige Kniebeugen zum Stuhl": 'box',  // v440: der Stuhl begrenzt die Tiefe wie die Box
   "Einbeinige Kniebeugen (Pistol Squats)": 'squat',
   "Bulgarian Split Squats ohne Gewicht": 'lunge',
   "Ausfallschritte Eigengewicht": 'lunge',

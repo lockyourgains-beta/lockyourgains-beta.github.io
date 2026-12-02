@@ -733,6 +733,8 @@ const GUIDE_EX = {
 // Kurzfassung (Ausführung, „Darauf achten“, „mit dabei“) je Übung, wo die gemeinsame Kurzfassung des Musters (FIG_TEXT)
 // nicht genau passt – die angegebenen Teile ersetzen die des Musters
 const SHORT_EX = {
+  // v441 (User 2026-12-01): Figur und Text abgeglichen – bei Dips (Trizeps) ist der Trizeps Zielmuskel, mit dabei sind Brust und Schulter
+  'Dips (Trizeps)': { also: 'Brust, vordere Schulter' },
   // Brust
   'Bankdrücken Schrägbank (Langhantel)': { steps: ['Bank auf etwa 30° stellen, Füße fest am Boden, Schulterblätter zusammen.', 'Etwas weiter als schulterbreit greifen und das Gewicht über die Schultern bringen.', 'Kontrolliert zur oberen Brust senken, Ellbogen etwa 45–70° vom Körper.', 'Kraftvoll nach oben drücken.'] },
   'Bankdrücken Schrägbank (Kurzhantel)': { steps: ['Bank auf etwa 30° stellen, Hanteln auf den Oberschenkeln, beim Zurücklehnen mitnehmen.', 'Hanteln über die Schultern drücken, Schulterblätter zusammen.', 'Kontrolliert neben die obere Brust senken.', 'Kraftvoll nach oben drücken.'] },
@@ -744,9 +746,9 @@ const SHORT_EX = {
     tips: ['Oberarme nur ablegen, nicht aufprallen lassen.', 'Ellbogen etwa 45° vom Körper.'] },
   'Floor Press Kurzhantel': { steps: ['Mit den Kurzhanteln auf den Rücken legen, Knie gebeugt.', 'Hanteln über der Brust, Schulterblätter zusammen.', 'Seitlich absenken, bis die Oberarme den Boden berühren.', 'Kurz ablegen, dann nach oben drücken.'],
     tips: ['Oberarme nur ablegen, nicht aufprallen lassen.', 'Gut für zu Hause, ganz ohne Bank.'] },
-  'Brustpresse Kabelzug stehend': { steps: ['Beide Seilzüge auf Brusthöhe, Griffe fassen, Schrittstellung.', 'Griffe nach vorn zusammendrücken, bis die Arme fast gestreckt sind.', 'Langsam zurück, bis die Brust gedehnt ist.'],
+  'Brustpresse Kabelzug stehend': { also: 'Trizeps, vordere Schulter', steps: ['Beide Seilzüge auf Brusthöhe, Griffe fassen, Schrittstellung.', 'Griffe nach vorn zusammendrücken, bis die Arme fast gestreckt sind.', 'Langsam zurück, bis die Brust gedehnt ist.'],
     tips: ['Oberkörper bleibt ruhig.', 'Schultern unten lassen.'] },
-  'Brustpresse Band': { steps: ['Band hinter dem Rücken auf Brusthöhe führen (oder am Türanker, Rücken zur Tür).', 'Griffe neben der Brust, Schrittstellung.', 'Nach vorn drücken, bis die Arme fast gestreckt sind, langsam zurück.'],
+  'Brustpresse Band': { also: 'Trizeps, vordere Schulter', steps: ['Band hinter dem Rücken auf Brusthöhe führen (oder am Türanker, Rücken zur Tür).', 'Griffe neben der Brust, Schrittstellung.', 'Nach vorn drücken, bis die Arme fast gestreckt sind, langsam zurück.'],
     tips: ['Band bleibt immer leicht gespannt.', 'Schultern unten lassen.'] },
   'Fliegende Band (Türanker)': { steps: ['Band am Türanker auf Brusthöhe, Rücken zur Tür, Arm seitlich.', 'Mit leicht gebeugtem Arm im Bogen vor die Brust führen.', 'Langsam zurück, bis die Brust gedehnt ist.'],
     tips: ['Ellbogenwinkel bleibt gleich.', 'Mit zwei Bändern beide Arme gleichzeitig.'] },
@@ -802,7 +804,7 @@ const SHORT_EX = {
     tips: ['Oberkörper bleibt ruhig.', 'Bauch fest.'] },
   'Rudern Maschine brustgestützt': { steps: ['Sitz so einstellen, dass die Griffe auf Brusthöhe sind, Brust ans Polster.', 'Griffe zum Körper ziehen, Schulterblätter zusammen.', 'Langsam nach vorn lassen.'],
     tips: ['Brust bleibt am Polster.', 'Schultern unten lassen.'] },
-  'Rudern umgekehrt Untergriff (Tisch oder Stange)': { steps: ['Unter einen stabilen Tisch (oder eine tiefe Stange) legen, im Untergriff fassen.', 'Körper gestreckt, Brust zur Kante ziehen, Ellbogen nah am Körper.', 'Langsam ablassen.'], tips: ['Füße näher heran = leichter.', 'Tisch vorher auf Stabilität prüfen.'] },
+  'Rudern umgekehrt Untergriff (Tisch oder Stange)': { also: 'Lat, hintere Schulter', steps: ['Unter einen stabilen Tisch (oder eine tiefe Stange) legen, im Untergriff fassen.', 'Körper gestreckt, Brust zur Kante ziehen, Ellbogen nah am Körper.', 'Langsam ablassen.'], tips: ['Füße näher heran = leichter.', 'Tisch vorher auf Stabilität prüfen.'] },
   'Rudern umgekehrt (Tisch oder Stange)': { steps: ['Unter einen stabilen Tisch (oder eine tiefe Stange) legen, Kante greifen.', 'Körper gestreckt, Brust zur Kante ziehen.', 'Langsam ablassen.'],
     tips: ['Füße näher heran = leichter.', 'Vorher prüfen, dass der Tisch sicher steht.'] },
   'Rudern Band sitzend': { steps: ['Auf den Boden setzen, Band um die Fußsohlen, Rücken gerade.', 'Griffe zum Bauch ziehen, Schulterblätter zusammen.', 'Langsam zurück.'],
@@ -867,7 +869,7 @@ const SHORT_EX = {
     tips: ['Ellbogen bleiben an der Seite.', 'Abwechselnd oder gleichzeitig.'] },
   'Hammercurls Kabelzug (Seil)': { also: 'Unterarme (Oberarmspeichenmuskel)', steps: ['Seil am unteren Seilzug, Handflächen zeigen zueinander.', 'Unterarme beugen und das Seil zur Schulter führen.', 'Langsam absenken.'],
     tips: ['Ellbogen bleiben an der Seite.', 'Kein Schwung.'] },
-  'Reverse Curls': { steps: ['Stange im Obergriff (Handrücken oben) schulterbreit fassen.', 'Unterarme beugen, Ellbogen am Körper.', 'Langsam absenken.'],
+  'Reverse Curls': { also: 'Bizeps', steps: ['Stange im Obergriff (Handrücken oben) schulterbreit fassen.', 'Unterarme beugen, Ellbogen am Körper.', 'Langsam absenken.'],
     tips: ['Leichter als normale Curls, also weniger Gewicht.', 'Handgelenke gerade.'] },
   'Bizepscurls Band': { steps: ['Mit beiden Füßen auf das Band, Griffe mit gestreckten Armen.', 'Unterarme beugen, Ellbogen am Körper.', 'Langsam absenken.'],
     tips: ['Breiterer Stand = mehr Spannung.', 'Oben kurz halten.'] },
@@ -889,7 +891,7 @@ const SHORT_EX = {
     tips: ['Nicht auf die Box plumpsen lassen.', 'Knie zeigen in Richtung Zehen.'] },
   'Hackenschmidt-Kniebeugen (Hack Squat)': { steps: ['Schultern unter die Polster, Rücken ans Polster, Füße schulterbreit.', 'Sicherung lösen und tief in die Hocke gehen.', 'Über die ganze Fußsohle hochdrücken.'],
     tips: ['Rücken bleibt am Polster.', 'Am Ende Sicherung wieder einlegen.'] },
-  'Hackenschmidt rückwärts (Reverse Hack)': { also: 'Gesäß, Beinbeuger', steps: ['Mit dem Gesicht zum Polster, Brust ans Polster, Schultern unter die Polster.', 'Hüfte nach hinten und in die Hocke gehen.', 'Über die Fersen hochdrücken.'],
+  'Hackenschmidt rückwärts (Reverse Hack)': { also: 'Gesäß, Adduktoren', steps: ['Mit dem Gesicht zum Polster, Brust ans Polster, Schultern unter die Polster.', 'Hüfte nach hinten und in die Hocke gehen.', 'Über die Fersen hochdrücken.'],
     tips: ['Brust bleibt am Polster.', 'Knie zeigen in Richtung Zehen.'] },
   'Pendulum Squat': { steps: ['Schultern unter die Polster, Rücken ans Polster, Füße auf die Plattform.', 'Sicherung lösen und tief in die Hocke schwingen lassen.', 'Kraftvoll hochdrücken.'],
     tips: ['Rücken bleibt am Polster.', 'Knie nicht ganz durchstrecken.'] },
@@ -1059,8 +1061,8 @@ Object.assign(SHORT_EX, {
   'Negative Klimmzüge': { also: 'Bizeps, hintere Schulter', steps: ['Mit einem Sprung oder von einer Kiste in die obere Position (Kinn über der Stange).', 'Oben kurz halten.', 'In 3–5 Sekunden gleichmäßig ablassen, bis die Arme gestreckt sind.'], tips: ['Jede Wiederholung bewusst langsam.', 'Unten wieder hochspringen statt hochziehen.'] },
   'Schulterblatt-Klimmzüge (Scapula Pulls)': { also: 'unterer Trapez, Rumpf', steps: ['Mit gestreckten Armen locker hängen.', 'Nur die Schulterblätter nach unten und hinten ziehen. Der Körper hebt sich ein paar Zentimeter.', 'Langsam wieder loslassen.'], tips: ['Arme bleiben gestreckt.', 'Gute Aufwärmübung vor Klimmzügen.'] },
   'Ring-Rudern': { also: 'Bizeps, hintere Schulter, Trapez', steps: ['Ringe etwa auf Hüfthöhe, Körper schräg nach hinten, Fersen am Boden.', 'Brust zu den Ringen ziehen, Ellbogen nah am Körper.', 'Langsam zurück, bis die Arme gestreckt sind.'], tips: ['Steiler stehen = leichter, flacher = schwerer.', 'Körper bleibt gerade wie ein Brett.'] },
-  'Toter Hang (Dead Hang)': { also: 'Unterarme, Lat, Schultern', steps: ['Stange schulterbreit greifen.', 'Mit gestreckten Armen hängen, Füße vom Boden.', 'Ruhig halten, Schultern entspannt oder leicht aktiv.'], tips: [HOLD_SEC, 'Leichter: Füße teilweise am Boden.'] },
-  'Shrimp Squats': { also: 'Gesäß, Beinbeuger', steps: ['Auf einem Bein stehen, das andere Bein nach hinten anwinkeln und den Fuß mit der Hand halten.', 'Langsam absenken, bis das hintere Knie den Boden leicht berührt.', 'Über das Standbein wieder aufstehen.'], tips: ['Anfangs Knie auf ein Kissen oder nur halbe Tiefe.', 'Oberkörper darf nach vorn neigen.'] },
+  'Toter Hang (Dead Hang)': { also: 'Lat, Schultern', steps: ['Stange schulterbreit greifen.', 'Mit gestreckten Armen hängen, Füße vom Boden.', 'Ruhig halten, Schultern entspannt oder leicht aktiv.'], tips: [HOLD_SEC, 'Leichter: Füße teilweise am Boden.'] },
+  'Shrimp Squats': { also: 'Gesäß, Adduktoren', steps: ['Auf einem Bein stehen, das andere Bein nach hinten anwinkeln und den Fuß mit der Hand halten.', 'Langsam absenken, bis das hintere Knie den Boden leicht berührt.', 'Über das Standbein wieder aufstehen.'], tips: ['Anfangs Knie auf ein Kissen oder nur halbe Tiefe.', 'Oberkörper darf nach vorn neigen.'] },
   'Sprung-Kniebeugen (Jump Squats)': { also: 'Gesäß, Waden', steps: ['Füße schulterbreit.', 'In die Kniebeuge gehen.', 'Explosiv hochspringen.', 'Weich über die Fußballen landen und direkt in die nächste Kniebeuge.'], tips: ['Leise landen, das schont die Gelenke.', 'Knie zeigen in Richtung der Zehen.'] },
   'Toes to Bar': { also: 'Hüftbeuger, Lat, Unterarme', steps: ['An die Stange hängen, Schultern aktiv.', 'Beine gestreckt nach oben schwingen bzw. ziehen, bis die Füße die Stange berühren.', 'Kontrolliert wieder ablassen.'], tips: ['Ohne Schwung: anfangs Knie zur Brust.', 'Nicht ins Pendeln kommen.'] },
   'Scheibenwischer (Windshield Wipers)': { also: 'schräge Bauchmuskeln, Hüftbeuger', steps: ['Rückenlage, Arme seitlich, Beine senkrecht nach oben.', 'Beine langsam zu einer Seite kippen, Schultern bleiben am Boden.', 'Zur Mitte zurück und zur anderen Seite.'], tips: ['Leichter: Knie gebeugt.', 'Schwerste Form: hängend an der Stange.'] },

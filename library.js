@@ -801,7 +801,7 @@ const FIG_TEXT = {
     tips: ['Schultern nicht hochziehen.', 'Leichtes Gewicht genügt, kein Schwung.'],
   },
   ohp: {
-    also: 'Trizeps, seitliche Schulter, oberer Rücken',
+    also: 'Trizeps, seitliche Schulter, Trapez',
     steps: ['Gewicht auf Schulterhöhe, Ellbogen leicht vor dem Körper.', 'Gerade nach oben über den Kopf drücken.',
       'Kontrolliert zurück auf Schulterhöhe.'],
     tips: ['Bauch und Gesäß anspannen, kein Hohlkreuz.', 'Kopf beim Drücken kurz zurück, oben wieder unter das Gewicht.'],
@@ -889,7 +889,7 @@ const FIG_TEXT = {
     tips: ['Ellbogen hoch, damit das Gewicht nicht nach vorn kippt.', 'Knie zeigen in Richtung Zehen.'],
   },
   legpress: {
-    also: 'Gesäß, Beinbeuger',
+    also: 'Gesäß, Adduktoren',
     steps: ['Rücken und Gesäß fest am Polster, Füße schulterbreit auf der Platte.', 'Sicherung lösen, Platte langsam absenken, bis die Knie etwa 90° gebeugt sind.',
       'Platte wieder wegdrücken, Knie nicht ganz durchstrecken.'],
     tips: ['Gesäß hebt nicht ab.', 'Knie zeigen in Richtung Zehen.', 'Füße höher = mehr Gesäß, tiefer = mehr Oberschenkel.'],
@@ -911,7 +911,7 @@ const FIG_TEXT = {
     tips: ['Rücken an der Lehne.', 'Unten kurz halten.'],
   },
   lunge: {
-    also: 'Gesäß, Beinbeuger',
+    also: 'Gesäß, Adduktoren',
     steps: ['Großer Schritt bzw. Schrittstellung, Oberkörper aufrecht.', 'Hinteres Knie Richtung Boden senken, vorderes Knie über dem Fuß.',
       'Über das vordere Bein hochdrücken.'],
     tips: ['Vorderes Knie nicht nach innen fallen lassen.', 'Für das Gleichgewicht ruhig irgendwo festhalten.'],

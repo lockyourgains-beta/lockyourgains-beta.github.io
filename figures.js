@@ -285,10 +285,13 @@ const SUP = { torso: 180, farOff: [-2, -3] };  // Rückenlage, Kopf links
 // ---------- Brust ----------
 const TOPB = { view: 'front', at: [128, 162], s: .6, rot: -90, armR: [54, 0, 1, .32], legR: [2, 0], noGround: true };
 const topBench = J => rect(52, 89, 82, 23, 'pad', 4);
-fb('Bankdrücken Flachbank, Langhantel (von oben)', ['Bankdrücken Flachbank (Langhantel)', 'Bankdrücken enger Griff'], ['brust'], ['schulter_vorne', 'trizeps'], TOPB, J => ({ back: topBench(J), front: fbBarV(J.handR, J.handL) }));
+fb('Bankdrücken Flachbank, Langhantel (von oben)', ['Bankdrücken Flachbank (Langhantel)'], ['brust'], ['schulter_vorne', 'trizeps'], TOPB, J => ({ back: topBench(J), front: fbBarV(J.handR, J.handL) }));
 fb('Bankdrücken Flachbank, Kurzhanteln (von oben)', ['Bankdrücken Flachbank (Kurzhantel)'], ['brust'], ['schulter_vorne', 'trizeps'], TOPB, J => ({ back: topBench(J), front: fbDbV(J.handR) + fbDbV(J.handL) }));
 fb('Bankdrücken Flachbank, Multipresse (von oben)', ['Bankdrücken Flachbank (Multipresse)'], ['brust'], ['schulter_vorne', 'trizeps'], TOPB,
   J => ({ back: topBench(J), front: fbBarV(J.handR, J.handL) + rect((J.handR[0] + J.handL[0]) / 2 - 5, Math.min(J.handR[1], J.handL[1]) - 46, 10, 10, 'eq2', 2) + rect((J.handR[0] + J.handL[0]) / 2 - 5, Math.max(J.handR[1], J.handL[1]) + 36, 10, 10, 'eq2', 2) }));
+// v442: enger Griff von der Seite, damit der Trizeps (Zielmuskel) sichtbar ist
+side('Bankdrücken enger Griff (seitlich)', ['Bankdrücken enger Griff'], ['trizeps'], ['brust', 'schulter_vorne'], { hip: [150, 137], ...SUP, leg: ft(190), arm: [28, -90] },
+  J => ({ back: seat(74, 162, 150), front: pl(J.hand, 16) }));
 const incl = (eqH, ex, n) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [140, 138], torso: 215, farOff: [-2, -3], leg: ft(188), arm: [40, -95] },
   J => ({ back: padR(109.6, 136.2, 70, 8, 35) + rect(104, 150, 5, 40, 'eq2') + seat(120, 160, 151), front: eqH(J) }));
 incl(J => pl(J.hand, 16), ['Bankdrücken Schrägbank (Langhantel)'], 'Bankdrücken Schrägbank, Langhantel');

@@ -1496,12 +1496,20 @@ function foodAmtFood(p) {
   return { e: null, f: p.key ? foodGet(p.key) : null };
 }
 
+// v443 (User 2026-12-01): zuletzt eingetragene Menge eines Lebensmittels (neuester Tag, dort der letzte Eintrag), null = noch nie
+function foodLastG(key) {
+  let best = null;
+  for (const x of data.foodLog) if (x.key === key && x.g > 0 && (!best || x.date >= best.date)) best = x;
+  return best ? best.g : null;
+}
+
 function renderFoodAmt(p) {
   const { e, f } = foodAmtFood(p);
   if (!f) return '<p class="hint">Dieses Lebensmittel gibt es nicht mehr.</p>';
   const id = e ? e.id : f.key;
   if (!foodAmt || foodAmt.for !== id) {
-    foodAmt = { for: id, g: e ? fmtNum(e.g) : String(f.portion ? f.portion.g : 100), meal: e ? e.meal : MEALS[p.meal] ? p.meal : mealDefault() };
+    const lastG = e ? null : foodLastG(f.key);  // v443: neu hinzufügen -> Menge vom letzten Mal vorbelegen
+    foodAmt = { for: id, g: e ? fmtNum(e.g) : lastG != null ? fmtNum(lastG) : String(f.portion ? f.portion.g : 100), meal: e ? e.meal : MEALS[p.meal] ? p.meal : mealDefault() };
   }
   const g = parseNum(foodAmt.g);
   const chips = f.supp ? [1, 2, 3].map(x => [`${x} Stück`, x])

@@ -1939,6 +1939,12 @@ function repsFor(day, ex) {
   return r ? r[0] : ex.reps;
 }
 
+// v444: oberes Ende des Bereichs (doppelte Progression), ohne Bereich wie das untere Ende
+function repHiFor(day, ex) {
+  const r = repRangeFor(day, ex);
+  return r ? r[1] : ex.reps;
+}
+
 function repRangeText(day, ex) {
   const r = repRangeFor(day, ex);
   return r ? `${r[0]}–${r[1]}` : String(ex.reps);
@@ -1953,7 +1959,7 @@ function exRangeHtml(day, ex, i) {
   const own = okRange(ex.repRange);
   if (!own) return `<button class="link-btn rr-open" data-action="ex-rr" data-i="${i}">✎ Eigener Wdh.-Bereich für diese Übung</button>`;
   return `<div class="rr-box"><p class="lbl">Eigener Wdh.-Bereich</p>${rangeInputHtml('ex', ex.repRange, i)}
-      <p class="hint nut-small">Gilt nur für diese Übung. Die App startet am unteren Ende und steigert wie gewohnt.${ex.repRange[0] < minReps() ? ` Vorschläge gehen nie unter ${minReps()} Wdh.` : ''}</p>
+      <p class="hint nut-small">Gilt nur für diese Übung. Die App startet am unteren Ende. Kommt Satz 1 über das obere Ende, gibt es die nächste Gewichtsstufe.${ex.repRange[0] < minReps() ? ` Vorschläge gehen nie unter ${minReps()} Wdh.` : ''}</p>
       <button class="link-btn" data-action="ex-rr-off" data-i="${i}">↺ Bereich des Tages verwenden</button></div>`;
 }
 
@@ -2464,7 +2470,22 @@ function findWeekEntry(name, dayId, match, occ = 1) {
   for (const { s, c } of cands) {
     const e = s.entries.find(en => nameKey(en.name) === k);
     if (e) return { date: s.date, cycleStart: c.cycleStart, week: c.week, occ: s.dayId === dayId ? sessionOccurrence(s) : null,
-      sets: mcBack(e.sets, s), planned: mcBack(e.planned, s), target: e.target, fat: sessionFat(s, s.entries.indexOf(e)) };
+      sets: mcBack(e.sets, s), planned: mcBack(e.planned, s), target: e.target, fat: sessionFat(s, s.entries.indexOf(e)), prog: e.prog };
+  }
+  return null;
+}
+
+// v444: letztes Training (ohne Deload) einer Übung an diesem Trainingstag, gleiche Form wie findWeekEntry (null ohne Training)
+function lastDayEntry(name, dayId) {
+  const k = nameKey(name);
+  for (const s of sessionsNewestFirst()) {
+    if (s.deload || s.dayId !== dayId) continue;
+    const e = s.entries.find(en => nameKey(en.name) === k);
+    if (e) {
+      const c = sessionCycle(s);
+      return { date: s.date, cycleStart: c.cycleStart, week: c.week, occ: sessionOccurrence(s),
+        sets: mcBack(e.sets, s), planned: mcBack(e.planned, s), target: e.target, fat: sessionFat(s, s.entries.indexOf(e)), prog: e.prog };
+    }
   }
   return null;
 }
@@ -2507,7 +2528,8 @@ function cmpGap(cmp, ci) {
 // v415 (User 2026-11-30): Ab Woche 2 gilt der letzte Zyklus +1, die Vorwoche bremst nur bei deutlich verfehlten Sätzen (refProposal).
 const CMP_WEEKS_PER_REP = { neuling: 4, einsteiger: 4, fortgeschritten: 8, hase: 12 };
 const cmpWeeksPerRep = () => CMP_WEEKS_PER_REP[(hasActivePlan() && activePlan().level) || ''] || 8;  // ohne Angabe: wie Fortgeschritten
-const cmpPlus = gap => Math.max(1, Math.round(gap / cmpWeeksPerRep()));
+// v444 (User 2026-12-02): +1 Wdh. je Zyklus für alle (Abstand und Erfahrung zählen nicht mehr)
+const cmpPlus = () => 1;
 
 // Vergleichswoche ohne Verschiebung: dieselbe Woche (und derselbe Durchgang) im vorherigen Zyklus
 // Erklärung bei versetztem Vergleich (leer ohne Verschiebung)
@@ -2940,9 +2962,10 @@ function nextPreview(en) {
       why = 'Progression aus';
     } else {
       const ti = tAt(t, iNext);  // Tank dieses Satzes nächste Woche (v199)
-      const r = refProposal(ti, { sets: doneSets, planned: en.planned, target: en.target }, cmp, iNext, k, v);
+      const r = refProposal(ti, { sets: doneSets, planned: en.planned, target: en.target, prog: en.rule }, cmp, iNext, k, v, t);
       p = adjustProposal(r.p, r.rule, ti, ofVariant(doneSets, v), ofVariant(cmp && cmp.sets, v), iNext, k).p;
-      why = r.rule === 'brake' ? 'Ziel verfehlt → leichter' : r.hold ? 'halten' : r.fromCmp ? 'Vergleich letzter Zyklus' : '';
+      why = r.rule === 'brake' ? 'Ziel verfehlt → leichter' : r.rule === 'catchup' ? 'aufholen' : r.rule === 'ahead' ? 'Vorsprung bleibt'
+        : r.hold ? 'halten' : r.fromCmp ? 'Vergleich letzter Zyklus' : '';
     }
     const tI = tAt(t, iNext);
     p = atLeastMinReps(p, tI);
@@ -3090,7 +3113,70 @@ function deloadVariantSet(ref, t) {
 // je Satz (+1 je 4 Wochen Abstand); gibt es beide, gilt der letzte Zyklus (v415, User 2026-11-30: vorher der niedrigere,
 // nach einer lockeren Intro-Woche hing der ganze Zyklus dann hinter dem letzten zurück). Satz in der Vorwoche deutlich verfehlt ->
 // Gewicht runter, Wdh. wie damals geplant (leichte Gewichte: erst weniger Wdh., siehe weightForGoal).
-function refProposal(t, prev, cmp, i, k, v) {
+/* v444 (User 2026-12-02): Steigerung normaler Sätze. Gerechnet wird je Satz mit der Leistung „Wdh. + Tank“ beim Bezugsgewicht W:
+   Ziel z = derselbe Satz in derselben Woche im letzten Zyklus + PROG_PLUS (ohne Vergleichswoche: der Plan des Stands, also keine Steigerung
+   im ersten Zyklus außer über den sinkenden Tank), Stand s = zuletzt wirklich geschafft (Vorwoche, in der Intro-Woche das letzte Training).
+   Verfehlt wird am Vorschlag der letzten Woche gemessen (Plan p): im Schnitt aller Sätze mind. 2 Wdh. darunter = deutlich verfehlt.
+   Vorschlag je Satz: s ≥ z → s (ein Vorsprung bleibt, nie leichter als schon geschafft); deutlich verfehlt oder schon beim Aufholen
+   (stand.prog = 'catchup', mit dem Training gespeichert) → min(z, s + 1): aufholen um 1 Wdh. je Woche, bis das Ziel wieder erreicht ist –
+   knapp verfehlt beim Aufholen ergibt so denselben Schritt noch einmal; sonst z (wie geplant bzw. knapp verfehlt: nochmal das Ziel; auch
+   Rundungsverluste beim Gewichtswechsel zählen so nicht als Rückstand). Wdh. = Leistung − Tank des Satzes.
+   Gewicht: doppelte Progression über Satz 1 – über dem oberen Ende des Wdh.-Bereichs die nächste Stufe, sofern dort das untere Ende klappt;
+   mehr als 2 Wdh. unter dem unteren Ende bzw. unter minReps() eine Stufe runter. W = schwerstes Gewicht des Stands mit mind. minReps() Wdh. */
+const PROG_PLUS = 1;
+function progProposal(t, stand, cmp, i, k, tBase = t, v = '') {
+  const has = x => x && x.reps != null;
+  const sV = ofVariant(stand && stand.sets, v).filter(has);
+  const cV = ofVariant(cmp && cmp.sets, v).filter(has);
+  if (!sV.length && !cV.length) return null;
+  const pV = ofVariant(stand && stand.planned, v).filter(has);
+  const tt = { step: 2.5, ...tBase };
+  const rirOf = (x, tg, j) => x.rir != null ? x.rir : tg && tg.rir != null ? rirAt(tg, j) : tBase.rir;
+  const base = sV.length ? sV : cV;
+  const okW = base.filter(x => x.weight != null && x.reps >= minReps()).map(x => x.weight);
+  const allW = base.filter(x => x.weight != null).map(x => x.weight);
+  const W = okW.length ? Math.max(...okW) : allW.length ? Math.max(...allW) : null;
+  const cv = (c, w, to = W) => w == null || to == null ? c : capacityAt(c, w, to);
+  const sAt = j => { const x = refAt(sV, j); return cv(x.reps + rirOf(x, stand.target, j), x.weight); };
+  const pAt = j => {  // Plan des Stands als Leistung (auf die heutige Vorermüdung umgerechnet)
+    let x = { ...refAt(pV, j), rir: rirAt(stand.target, j) };
+    if (stand.fat != null) x = condSet(x, stand.fat || 0, tBase.fat || 0, tt);
+    return cv(x.reps + x.rir, x.weight);
+  };
+  const withPlan = sV.length && pV.length && stand.target;
+  const nCmp = withPlan ? Math.min(sV.length, pV.length) : 0;
+  const deficit = nCmp ? Array.from({ length: nCmp }, (_, j) => sAt(j) - pAt(j)).reduce((a, b) => a + b, 0) / nCmp : 0;
+  const chase = deficit <= -MISS_REPS + 1e-9 || (stand && stand.prog === 'catchup');
+  const at = j => {
+    const s = sV.length ? sAt(j) : null;
+    const z = cV.length ? (x => cv(x.reps + rirOf(x, cmp.target, j) + PROG_PLUS, x.weight))(refAt(cV, j))
+      : withPlan ? pAt(j) : null;
+    const same = cV.length ? 'cycle' : 'stand';
+    if (s == null) return { c: z, rule: 'cycle' };
+    if (z == null) return { c: s, rule: 'stand' };
+    if (s >= z - 1e-9) return { c: s, rule: s > z + 0.5 ? 'ahead' : same };
+    if (chase && s + 1 < z - 1e-9) return { c: s + 1, rule: 'catchup' };
+    return { c: z, rule: same };
+  };
+  // Gewicht über Satz 1
+  const lo = tBase.reps, hi = Math.max(lo, tBase.repHi != null ? tBase.repHi : lo);
+  const c0 = at(0).c, tank0 = rirAt(tBase, 0);
+  const r0 = w => Math.floor(cv(c0, W, w) - tank0 + 1e-9);
+  let Wn = W;
+  if (W != null && !tBase.bodyweight) {
+    for (let g = 0; g < 20 && r0(Wn) > hi; g++) { const up = wUp(Wn, tt); if (up == null || r0(up) < lo) break; Wn = up; }
+    // höchstens 2 Wdh. unter dem unteren Ende (z. B. Intro-Woche mit mehr Tank), nie unter minReps(): sonst eine Stufe runter
+    const floor = Math.max(minReps(), lo - 2);
+    for (let g = 0; g < 20 && r0(Wn) < floor; g++) { const d = wDown(Wn, tt); if (d == null) break; Wn = d; }
+  }
+  const a = at(k);
+  const reps = Math.max(1, Math.floor(cv(a.c, W, Wn) - t.rir + 1e-9));
+  return { p: { weight: Wn, reps }, rule: a.rule, fromCmp: !!cV.length };
+}
+
+function refProposal(t, prev, cmp, i, k, v, tBase = t) {
+  // v444: alle Sätze außer Back-off (eigene Regel, boProposal) – jede Ausführung mit ihren eigenen Sätzen
+  if (!isBo(v)) { const r = progProposal(t, prev, cmp, i, k, tBase, v); if (r) return r; }
   const cmpV = ofVariant(cmp && cmp.sets, v);
   const prevV = ofVariant(prev && prev.sets, v);
   if (k < prevV.length && missed(prev, v, k)) {
@@ -3159,17 +3245,7 @@ function adjustProposal(p, rule, t, prevV, cmpV, i, k) {
       if (reps >= minReps()) p = { weight: up, reps: Math.max(minReps(), Math.min(reps, byCap)) };
     }
   }
-  // Neulinge und Einsteiger: alle Sätze der Vorwoche bei mindestens 15 Wdh. -> nächste Gewichtsstufe (User-Regel 2026-11-06).
-  // Nur wenn dort die Mindest-Wdh. überhaupt möglich sind – sonst wäre der Sprung zu groß und es ginge gleich wieder zurück.
-  if (!t.own && !t.hold && !t.deload && rule !== 'week' && rule !== 'brake' && p && p.weight != null && beginnerPlan()
-    && prevV.length && prevV.every(x => x.weight != null && x.reps != null && x.reps >= BEGINNER_UP_REPS)) {
-    const src = refAt(prevV, k);
-    const up = p.weight <= src.weight ? wUp(src.weight, t) : null;
-    if (up != null) {
-      const n = capacityAt(src.reps + (src.rir != null ? src.rir : t.rir), src.weight, up);
-      if (n >= minReps()) p = { weight: up, reps: Math.max(minReps(), Math.floor(n - t.rir + 1e-9)) };
-    }
-  }
+  // (Bis v443: Neulinge/Einsteiger ab 15 Wdh. in allen Sätzen nächste Stufe – seit v444 übernimmt das der Wdh.-Bereich, progProposal)
   return { p, rule };
 }
 
@@ -3223,18 +3299,9 @@ function proposeSet(en, i, v) {
       rule = 'hold';
     }
   } else {
-    ({ p, rule } = refProposal(t, en.prevWeek, en.compare, i, k, v));
-    // v373 (User 2026-11-24): Intro-Woche nach einem schwachen Zyklus höchstens knapp über dem letzten Training (dessen Leistung
-    // +1 Wdh., umgerechnet auf Wdh. und Tank der Intro-Woche). Sonst spränge sie aufs Niveau der letzten Intro-Woche zurück,
-    // obwohl man zuletzt deutlich weniger geschafft hat. Nach einem guten Zyklus greift die Grenze nicht (zuletzt stärker).
-    if (p && p.weight != null && t.intro && en.lastRef && rule !== 'brake') {
-      const lastV = ofVariant(en.lastRef.sets, v).filter(s => s.weight != null && s.reps != null);
-      if (lastV.length) {
-        const lr = en.lastRef.target && en.lastRef.target.rir != null ? rirAt(en.lastRef.target, i) : null;
-        const capP = shiftedRef(refAt(lastV, k), t, i, lr, 1);
-        if (capP && capP.weight != null && lighterSet(capP, p)) { p = capP; rule = 'lastcap'; }
-      }
-    }
+    // v444: normale Sätze aus Stand (Vorwoche, Intro: letztes Training) und Vergleichswoche (progProposal) – die Intro-Grenze
+    // von v373 steckt jetzt im Stand; Varianten wie bisher aus der Vorwoche
+    ({ p, rule } = refProposal(t, isBo(v) ? en.prevWeek : en.stand, en.compare, i, k, v, en.target));
     if (!p && v) {
       const lastV = lastVariantSets(en.name, v).map(s => t.bodyweight ? { ...s, weight: null } : s);
       // v352 (Fehler, User): im Deload die Variante wie die normalen Sätze entlasten, nicht die Werte einer normalen Woche
@@ -3252,7 +3319,8 @@ function proposeSet(en, i, v) {
     const cap = { weight: f.weight, reps: f.reps };
     if (cap.reps != null && (!p || lighterSet(cap, p))) { p = cap; rule = 'week'; }
   }
-  ({ p, rule } = adjustProposal(p, rule, t, ofVariant(en.prevWeek && en.prevWeek.sets, v), ofVariant(en.compare && en.compare.sets, v), i, k));
+  const stV = isBo(v) ? en.prevWeek : en.stand;  // v444: Diät-Regel misst am Stand (Intro-Woche: letztes Training statt letzter Intro)
+  ({ p, rule } = adjustProposal(p, rule, t, ofVariant(stV && stV.sets, v), ofVariant(en.compare && en.compare.sets, v), i, k));
   if (!p) {
     const b = en.base[Math.min(i, en.base.length - 1)];
     p = { weight: parseNum(b.weight), reps: parseNum(b.reps) };
@@ -4665,13 +4733,13 @@ function cycleCard(ci) {
       ? `${ci.intro ? 'Start-Sätze laut Plan. ' : ''}${shiftText(ci.cycleStart, ci.week)}`
     : ci.intro
       ? (ci.cycle === 1 ? 'Du steigst etwas leichter ein und findest deine Gewichte.'
-        : feat('tr-rir-input') ? `Start-Sätze laut Plan. Werte der letzten Intro-Woche, je Satz +1 Wdh. pro ${cmpWeeksPerRep()} Wochen Abstand.`
+        : feat('tr-rir-input') ? `Start-Sätze laut Plan. Werte der letzten Intro-Woche, je Satz 1 Wdh. mehr.`
         : 'Start-Sätze laut Plan. Die App schlägt dir passende Werte vor.')
       : ci.extra
         ? (feat('tr-rir-input') ? 'Weiter mit Sätzen und Tank der letzten Aufbauwoche. Gewicht und Wdh. steigen weiter, bis du den Deload einlegst.'
           : 'Weiter wie in der letzten Aufbauwoche, bis du den Deload einlegst.')
         : ci.cycle === 1 ? 'Die App baut auf deinen Werten der Vorwoche auf.'
-        : feat('tr-rir-input') ? `Werte derselben Woche im letzten Zyklus, je Satz +1 Wdh. pro ${cmpWeeksPerRep()} Wochen Abstand.`
+        : feat('tr-rir-input') ? 'Werte derselben Woche im letzten Zyklus, je Satz 1 Wdh. mehr.'
         : 'Die App schlägt dir passende Werte vor.';
   const restNext = restDeload() && !ci.deload && ci.week >= ci.buildWeeks && !data.cycle.deloadAt
     ? ` Danach ${RB_MIN} bis ${RB_MAX} Tage Pause, dann beginnt der nächste Zyklus mit der Intro-Woche.` : '';  // v365
@@ -5382,7 +5450,11 @@ function renderTraining() {
         : en.rule === 'brake'
         ? `Vorwoche deutlich verfehlt (mind. ${MISS_REPS} Wdh. unter Plan) → weniger Gewicht, Wdh. wie geplant`
         : en.rule === 'cycle'
-          ? 'Heute: je Satz eine Wdh. mehr als in derselben Woche im letzten Zyklus, bzw. die nächste Gewichtsstufe. Die Vorwoche bremst nur, wenn dort ein Satz deutlich verfehlt wurde'
+          ? 'Heute: je Satz eine Wdh. mehr als in derselben Woche im letzten Zyklus. Kommt Satz 1 dadurch über den Wdh.-Bereich, gibt es die nächste Gewichtsstufe'
+        : en.rule === 'ahead'
+          ? 'Heute: Du warst zuletzt schon besser als letzter Zyklus plus 1. Dein Vorsprung bleibt, nichts wird leichter als das schon Geschaffte'
+        : en.rule === 'catchup'
+          ? 'Heute: Zuletzt lagst du deutlich unter dem Ziel. Die App holt auf: dein letztes Ergebnis plus 1 Wdh. je Satz, bis du wieder bei letzter Zyklus plus 1 bist'
         : en.rule === 'lower'
           ? 'Heute: Du lagst in der Vorwoche schon über dem letzten Zyklus. Ihr Gewicht bleibt mindestens'
           : en.rule === 'week'
@@ -5394,8 +5466,8 @@ function renderTraining() {
             : `Heute: je Satz +${en.compare.plus || 1} Wdh. oder mehr Gewicht, wenn es die Leistung hergibt`;
       const occ = draft.occurrence > 1 || en.compare.occ > 1 ? `, ${en.compare.occ || 1}. Training` : '';
       const cols = [{ label: `Letzter Zyklus<small>${weekLabel(en.compare.week)}${occ} | ${fmtDate(en.compare.date)}</small>`, sets: en.compare.rawSets || en.compare.sets }];
-      if (en.prevWeek) cols.push({ label: `Vorwoche<small>${weekLabel(en.prevWeek.week)} | ${fmtDate(en.prevWeek.date)}</small>`, sets: en.prevWeek.rawSets || en.prevWeek.sets });
-      if (en.rule === 'lastcap' && en.lastRef) cols.push({ label: `Letztes Training<small>${weekLabel(en.lastRef.week)} | ${fmtDate(en.lastRef.date)}</small>`, sets: en.lastRef.rawSets || en.lastRef.sets });  // v373
+      const st = en.stand || en.prevWeek;  // v444: Stand (Vorwoche, in der Intro-Woche das letzte Training)
+      if (st) cols.push({ label: `${st === en.prevWeek ? 'Vorwoche' : 'Letztes Training'}<small>${weekLabel(st.week)} | ${fmtDate(st.date)}</small>`, sets: st.rawSets || st.sets });
       const conv = [en.compare, en.prevWeek].some(x => x && x.rawSets);
       h += cmpFold('📊 Vergleich und Ziel für heute', `<div class="compare">${setRows(cols, true, en.name)}<b>${rule}</b>${conv && feat('tr-prefat') ? '<br><small>Damals stand die Übung an anderer Stelle im Training. Die App hat die Werte auf die heutige Vorermüdung umgerechnet.</small>' : ''}</div>`);
     } else {
@@ -5910,7 +5982,7 @@ function planCompare(ex, day) {
   const cmp = comparisonEntry(ex.name, day.id, ci);
   if (!cmp) return '';
   return `<p class="compare">Diese Woche (${weekLabel(ci.week)}), Vergleich mit dem letzten Zyklus:<br>
-    ${cmp.sets.map(x => fmtSet(x, ex.name)).join(' | ')}<br><b>Ziel: je Satz +${cmp.plus || 1} Wdh. bzw. nächste Gewichtsstufe. Die Vorwoche bremst nur, wenn dort ein Satz deutlich verfehlt wurde.</b></p>`;
+    ${cmp.sets.map(x => fmtSet(x, ex.name)).join(' | ')}<br><b>Ziel: je Satz 1 Wdh. mehr als damals. Kommt Satz 1 dadurch über den Wdh.-Bereich, gibt es die nächste Gewichtsstufe.</b></p>`;
 }
 
 // Kontrolle im Plan: Sätze pro Muskelgruppe und Woche für diesen Trainingstag
@@ -6246,7 +6318,7 @@ function renderDay({ id }) {
       `<button class="vchip ${(dayIntensity(day) && okRange(day.repRange) ? 'custom' : dayIntensity(day) || '') === t ? 'on' : ''}" data-action="day-type" data-t="${t}">${label}</button>`).join('')}
     </div>${dayIntensity(day) && okRange(day.repRange) ? rangeInputHtml('day', day.repRange) : ''}` : ''}
     <p class="hint explain">${!feat('day-reprange') ? 'Sätze, Wiederholungen und Gewichte rechnet die App automatisch aus.' : dayIntensity(day) && okRange(day.repRange)
-      ? 'Eigener Bereich: gilt für alle Übungen dieses Tages. Einzelne Übungen kannst du darunter abweichend einstellen. Sätze und Tank rechnet die App weiter automatisch, gestartet wird am unteren Ende.'
+      ? 'Eigener Bereich: gilt für alle Übungen dieses Tages. Einzelne Übungen kannst du darunter abweichend einstellen. Sätze und Tank rechnet die App weiter automatisch. Gestartet wird am unteren Ende, über dem oberen Ende gibt es die nächste Gewichtsstufe.'
       : dayIntensity(day)
       ? `${{ heavy: 'Niedrig: mehr Gewicht, weniger Wiederholungen', light: 'Hoch: weniger Gewicht, mehr Wiederholungen' }[dayIntensity(day)]}. Beides sind intensive Trainingstage, nur mit unterschiedlicher Belastung.
         Sätze und Wiederholungen werden automatisch aus Muskelgruppe, Übungsart und Zykluswoche berechnet.`
@@ -7065,7 +7137,7 @@ function renderCycleChoice({ id, by }) {
       <p class="hint wiz-q-explain">Dein letzter Zyklus wurde um <b>${wk(by)}</b> verlängert (bis Woche ${bw + by}). Soll sich der neue Zyklus
         Woche für Woche nach dem alten richten oder die Verlängerung mit berücksichtigen?</p>
       ${opt(1, 'Verlängerung berücksichtigen', `Der Vergleich verschiebt sich um ${wk(by)}: ${pairs}. Das Gewicht kommt aus der versetzten Woche, Wiederholungen und Tank bleiben so, wie sie für die jeweilige Woche vorgesehen sind.`)}
-      ${opt(0, 'Woche für Woche wie im letzten Zyklus', `Intro ↔ Intro, W2 ↔ W2 …: Jede Woche wird mit derselben Woche des letzten Zyklus verglichen, je Satz +1 Wdh. pro ${cmpWeeksPerRep()} Wochen Abstand`)}
+      ${opt(0, 'Woche für Woche wie im letzten Zyklus', `Intro ↔ Intro, W2 ↔ W2 …: Jede Woche wird mit derselben Woche des letzten Zyklus verglichen, je Satz 1 Wdh. mehr`)}
     </div>
     <p class="hint">Gilt für den ganzen neuen Zyklus.</p>`;
 }
@@ -7258,6 +7330,27 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 444, date: '2026-12-02', items: [
+    ['Steigerung überarbeitet: Jede Woche richtet sich nach derselben Woche im letzten Zyklus, mit 1 Wdh. mehr je Satz. Warst du zuletzt schon besser, bleibt dieser Vorsprung erhalten. Nichts wird mehr leichter als das, was du schon geschafft hast.'],
+    ['Ziel verfehlt: Knapp daneben (1 Wdh.) heißt, nächste Woche nochmal dasselbe Ziel. Deutlich daneben (im Schnitt 2 Wdh. oder mehr) heißt, die App holt Woche für Woche um 1 Wdh. auf, bis du wieder auf Kurs bist.'],
+    ['Wiederholungsbereich: Die Wdh. steigen jetzt innerhalb des Bereichs, z. B. 6–8. Kommt der erste Satz über das obere Ende, gibt es die nächste Gewichtsstufe und die Wdh. beginnen wieder weiter unten. Ausführungen wie „mit Pause“ oder „langsam“ steigern nach derselben Regel.'],
+  ] },
+  { v: 443, date: '2026-12-01', items: [
+    ['Ernährungstagebuch: Wählst du ein Lebensmittel aus, das du schon einmal eingetragen hast, steht die Menge vom letzten Mal schon drin. Du kannst sie wie gewohnt ändern.'],
+  ] },
+  { v: 442, date: '2026-12-01', items: [
+    ['Übungsbibliothek: Bankdrücken mit engem Griff und enge Liegestütze haben jetzt den Trizeps als Zielmuskel, wie es die Beschreibung sagt. Im Plan zählen ihre Sätze deshalb für den Trizeps.'],
+    ['Übungsbibliothek: Bei Beinpresse, Ausfallschritten, Split Squats und ähnlichen Übungen arbeiten neben dem Gesäß die Adduktoren mit, nicht die Beinbeuger. Beim stehenden Schulterdrücken ist statt „oberer Rücken“ jetzt der Trapez eingefärbt.'],
+  ] },
+  { v: 441, date: '2026-12-01', items: [
+    ['Übungsbibliothek: Bei einigen Übungen passten die eingefärbten Muskeln nicht genau zur Beschreibung, z. B. Dips (Trizeps), Reverse Curls, Toter Hang, umgekehrtes Rudern im Untergriff und Brustpresse am Kabel oder mit Band. Figur und Text stimmen jetzt überein.'],
+  ] },
+  { v: 440, date: '2026-12-01', items: [
+    ['Übungsbibliothek: Nach derselben Regel zählen jetzt auch Liegestütze, Kniebeugen und die Beinpresse als „Last in der Dehnung“, denn sie sind unten am schwersten, wo die Muskeln gedehnt sind. Einbeinige Kniebeugen zum Stuhl zählen wie Box Squats als „Last in der Kontraktion“, weil der Stuhl die Tiefe begrenzt.'],
+  ] },
+  { v: 439, date: '2026-12-01', items: [
+    ['Übungsbibliothek: Bankdrücken mit Langhantel und an der Multipresse zählt jetzt wie mit Kurzhanteln als „Last in der Dehnung“. Am schwersten ist auch dort der untere Teil, mit Kurzhanteln geht es nur etwas tiefer. Bankdrücken mit engem Griff bleibt ausgeglichen.'],
+  ] },
   { v: 438, date: '2026-12-01', items: [
     ['Ernährungsplan: Unter „⭐ Deine Lieblingsrezepte“ legst du eigene Rezepte an, mit allen Lebensmitteln der App. Sie kommen beim Zusammenstellen des Plans, beim Tauschen und in der Inspiration mit vor, die Mengen rechnet die App passend zu deinem Ziel um.'],
     ['Bei jedem Gericht im Plan und in der Inspiration: „👍 Gefällt mir“ lässt es öfter vorkommen, „👎 Nicht mehr vorschlagen“ nimmt es heraus.'],
@@ -8380,7 +8473,7 @@ function draftEntries(day) {
     // (Deload: Sätze der letzten Woche, werden dort halbiert)
     const fixedSets = auto.has(ex.id);
     const sets = fixedSets ? auto.get(ex.id) : setsForWeek(ex, draft.deload ? bw : setsWeek, bw, adapt);
-    const target = { sets, fixedSets, reps: repsFor(day, ex), rir, rirText, max10: ex.max10, step: stepFor(ex), weights: weightsFor(ex.name), ...(ex.amrap ? { amrap: true } : {}), ...(schemeOn(ex) ? { topN: topNOf(ex) } : {}),
+    const target = { sets, fixedSets, reps: repsFor(day, ex), repHi: repHiFor(day, ex), rir, rirText, max10: ex.max10, step: stepFor(ex), weights: weightsFor(ex.name), ...(ex.amrap ? { amrap: true } : {}), ...(schemeOn(ex) ? { topN: topNOf(ex) } : {}),
       fat: draft.own ? 0 : preFatigue(nList, xi) };
     if (!draft.deload && !prog.load) target.hold = true;  // Gewicht/Wdh. vom letzten Mal halten
     if (adapt) target.noLoadUp = true;  // Diät/Minicut angepasst: Gewicht nicht steigern, höchstens 1 Wdh. mehr
@@ -8413,9 +8506,12 @@ function setupEntry(en, target, variantFor = () => '') {
   en.target = { ...target, sets: n, rirSplit: true };
   en.compare = cmp;
   en.prevWeek = prev;
-  // v373: Intro-Woche: letztes Training dieser Übung ohne Deload (meist die letzte Aufbauwoche), als Obergrenze in proposeSet
-  const lastRef = draft.intro && cmp && !target.hold ? condRef(strip(findWeekEntry(en.name, draft.dayId, () => true)), { step: 2.5, ...target }) : null;
-  en.lastRef = lastRef && !(lastRef.cycleStart === cmp.cycleStart && lastRef.week === cmp.week && lastRef.date === cmp.date) ? lastRef : null;
+  // v444: Stand = zuletzt wirklich Geschafftes: die Vorwoche, sonst (Intro-Woche, Woche ausgelassen) das letzte Training dieser Übung ohne Deload
+  // Je Trainingstag (User 2026-12-02): Vorwoche nur vom selben Tag, sonst dessen letztes Training. Ohne Training an diesem Tag kein Stand –
+  // dann wie bisher Start aus „Max. bei 10 Wdh.“ bzw. Herantasten (ein anderer Tag hat oft einen anderen Wdh.-Bereich)
+  en.stand = draft.deload || target.hold ? null
+    : prev && prev.occ != null ? prev
+    : condRef(strip(lastDayEntry(en.name, draft.dayId)), { step: 2.5, ...target });
   // 2. Training dieses Tages in der Woche: nie mehr als im 1. Training dieser Woche geschafft
   en.weekFirst = draft.occurrence > 1 && !draft.deload ? condRef(strip(weekFirstEntry(en.name, draft.dayId, draft)), { step: 2.5, ...target }) : null;
   en.rule = null;
@@ -8901,6 +8997,7 @@ function saveTraining() {
       ...(en.replacedFrom ? { replacedFrom: en.replacedFrom } : {}),
       target: en.target,
       planned: en.planned,
+      ...(en.rule === 'catchup' ? { prog: 'catchup' } : {}),  // v444: Vorschlag war ein Aufhol-Schritt (progProposal)
       ...((en.comment || '').trim() ? { comment: en.comment.trim() } : {}),
       // Aufwärmen (zählt nicht als Arbeitssatz); selbst angepasst = Vorschlag fürs nächste Mal
       ...(en.warmup && (en.warmup.length || en.warmupEdited) ? { warmup: warmupForSession(en) } : {}),
@@ -9816,7 +9913,7 @@ const actions = {
     const week = draft.deload ? bw : draft.week || 1;
     const en = { name, added: true };
     setupEntry(en, {
-      sets, fixedSets: true, reps: repsFor(day, ex),
+      sets, fixedSets: true, reps: repsFor(day, ex), repHi: repHiFor(day, ex),
       rir: rirFor(kindOf(ex), week, bw, groupOf(ex)), rirText: rirLabel(kindOf(ex), week, bw, groupOf(ex)),
       max10, step: stepFor(ex), weights: weightsFor(name),
     });
