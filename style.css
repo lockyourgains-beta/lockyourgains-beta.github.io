@@ -5273,3 +5273,35 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 .myr-form .inp[type="search"] { margin-top: 8px; }
 .myr-hits .pt-chips { margin-top: 8px; }
 .inspo-sec { margin: 14px 4px 8px; }
+
+/* v452: Anleitung zu den Linien im Video */
+.vid-guide { margin-top: 12px; }
+.vid-guide > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; list-style: none; cursor: pointer; }
+.vid-guide > summary::-webkit-details-marker { display: none; }
+.vid-guide > summary::after { content: '▸'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.vid-guide[open] > summary::after { transform: rotate(90deg); }
+.vid-guide h3 { margin: 14px 0 6px; font-size: 16px; }
+.vid-guide :is(ul, ol) { margin: 0 0 6px; padding-left: 22px; }
+.vid-guide li { margin: 0 0 7px; line-height: 1.45; }
+.vid-guide p { margin: 4px 0 6px; color: var(--muted); line-height: 1.45; }
+.vid-tip-t { color: var(--accent-text, var(--accent)); }  /* kein Fett im Fließtext */
+
+/* v453: Zeichenwerkzeuge und automatische Technikkontrolle im Video */
+.vid-tools3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.vid-tools3 .btn { min-width: 0; min-height: 52px; padding: 4px 6px; font-size: 15px; line-height: 1.15; white-space: normal; text-align: center; }
+.vid-mode-hint { margin: 8px 2px 0; color: var(--accent); font-weight: 650; }
+.vid-clear { width: 100%; margin-top: 8px; }
+.pose-card { margin-top: 14px; }
+.pose-card h2 { display: flex; align-items: center; gap: 8px; }
+.pose-beta { padding: 2px 8px; border-radius: 99px; background: #f59e0b; color: #1a1300; font-size: 11px; font-weight: 800; letter-spacing: .04em; }
+.pose-prog { margin: 6px 0; font-weight: 650; }
+.pose-bar { height: 8px; border-radius: 99px; background: var(--fill); overflow: hidden; }
+.pose-bar span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.pose-notes { margin: 6px 0 10px; padding-left: 20px; }
+.pose-notes li { margin: 0 0 5px; line-height: 1.4; }
+.pose-tab { overflow-x: auto; }
+.pose-tab table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pose-tab th { padding: 4px 6px 4px 0; text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.pose-tab td { padding: 5px 6px 5px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.pose-tab td.no { color: var(--muted); font-weight: 700; }
+.pose-card .warn { color: var(--warn-text, var(--warn)); }

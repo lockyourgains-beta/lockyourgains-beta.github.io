@@ -269,8 +269,10 @@ const TOURS = {
       text: 'Tipp aufs Video zum Abspielen oder Anhalten. ‹ und › springen ein einzelnes Bild zurück oder vor, der Regler darüber an jede Stelle.' },
     { id: 'vid-speed', sel: '.vid-speed', title: 'Zeitlupe',
       text: 'Halbe oder Viertel-Geschwindigkeit. So siehst du auch schnelle Bewegungen genau.' },
-    { id: 'vid-line', sel: '[data-action="vid-line"]', title: 'Hilfslinien',
-      text: 'Zeichne Linien ins Video, z. B. senkrecht neben die Hantel oder waagerecht auf Kniehöhe. Sie bleiben beim Video gespeichert.' },
+    { id: 'vid-line', sel: '.vid-tools3', title: 'Zeichnen und messen',
+      text: 'Linien ins Video zeichnen, Winkel messen (drei Punkte antippen) oder den Weg der Hantel verfolgen. Alles bleibt beim Video gespeichert. Wie es geht, steht unten in der Anleitung.' },
+    { id: 'vid-pose', sel: '.pose-card', title: 'Technik automatisch prüfen',
+      text: 'Die App erkennt deinen Körper im Video, zeichnet ein Skelett darüber und wertet jede Wiederholung aus. Das läuft nur auf deinem Handy. Noch ein Test.' },
   ],
   // v212: bisher ohne Einführung
   cyclereview: [

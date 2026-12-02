@@ -387,7 +387,8 @@ views.photo = { title: 'Foto', tab: 'nutrition', back: 'photos', render: renderP
 /* ---------- Technik-Videos ---------- */
 
 let vidCache = null, vidLoading = false;  // { key, list (neueste zuerst) }
-let vidState = { rate: 1, draw: null };   // draw = { id, p1 } während eine Linie gezeichnet wird
+// v453: mode = 'line' | 'angle' | 'path' (Werkzeug aktiv), id/pts = Video und schon getippte Punkte; skel = Skelett der Technikkontrolle zeigen
+let vidState = { rate: 1, mode: null, id: null, pts: [], skel: true };
 
 function vidLoad(name) {
   if (vidLoading) return;
@@ -458,31 +459,164 @@ function renderVideo({ name, id, cmp }) {
     <p class="lbl">Geschwindigkeit</p>
     <div class="seg three vid-speed">${[[1, '1×'], [0.5, '½×'], [0.25, '¼×']].map(([r, l]) =>
       `<button class="${vidState.rate === r ? 'on' : ''}" data-action="vid-speed" data-r="${r}">${l}</button>`).join('')}</div>
-    <div class="row vid-tools"><button class="btn${vidState.draw ? ' primary' : ''}" data-action="vid-line">✏️ ${vidState.draw ? 'Jetzt ins Video tippen …' : 'Linie zeichnen'}</button>
-      <button class="btn" data-action="vid-lines-clear">Linien löschen</button></div>
-    <p class="hint explain">Tipp aufs Video zum Abspielen oder Anhalten. ‹ und › gehen ein einzelnes Bild zurück oder vor.
-      <b>Linie:</b> Knopf antippen, dann Anfang und Ende ins Video tippen, z. B. senkrecht neben die Hantel, um zu sehen, ob sie gerade
-      läuft, oder waagerecht auf Kniehöhe, um die Tiefe der Kniebeuge zu prüfen.</p>`;
+    <div class="vid-tools3">${VID_MODES.map(([m]) => `<button class="btn${vidState.mode === m ? ' primary' : ''}" data-action="vid-mode" data-m="${m}">${vidModeLabel(m)}</button>`).join('')}</div>
+    <p class="hint vid-mode-hint" data-vmhint ${vidState.mode ? '' : 'hidden'}>${vidModeHint()}</p>
+    <button class="btn vid-clear" data-action="vid-lines-clear">Zeichnungen löschen</button>
+    <p class="hint">Tipp aufs Video zum Abspielen oder Anhalten. ‹ und › gehen ein einzelnes Bild zurück oder vor.</p>
+    ${typeof poseCardHtml === 'function' ? recs.map(r => poseCardHtml(r, name, two)).join('') : ''}
+    ${vidLineGuide(name)}`;
 }
 
+/* v452 (User 2026-12-02): ausführliche Anleitung zu den Linien, mit Vorschlägen passend zur Übung */
+function vidLineTips(name) {
+  const n = norm(name || '');
+  const T = (re, list) => re.test(n) ? list : null;
+  return T(/kreuzheb|rumanisch|rdl|good morning|hip hinge/, [
+      ['Weg der Stange', 'senkrecht durch die Stange in der Startposition. Die Stange sollte nah am Körper und möglichst gerade an der Linie entlang nach oben laufen.'],
+      ['Rücken', 'in der Startposition von der Hüfte zur Schulter, genau auf den Rücken. Wölbt sich der Rücken später von der Linie weg, wird er rund.'],
+      ['Hüfte', 'waagerecht auf Hüfthöhe in der Startposition. Steigt die Hüfte beim Hochziehen deutlich schneller als die Schultern, kommt die Kraft zu wenig aus den Beinen.']])
+    || T(/ausfall|split|bulgar|step-up|lunge/, [
+      ['Knie vorne', 'senkrecht vom vorderen Knöchel nach oben. So siehst du, wie weit das Knie über den Fuß wandert.'],
+      ['Tiefe', 'am tiefsten Punkt waagerecht auf Höhe des hinteren Knies, kurz über dem Boden.']])
+    || T(/kniebeug|squat|hackenschmidt|goblet/, [
+      ['Tiefe', 'am tiefsten Punkt waagerecht auf Höhe der Oberkante des Knies. Liegt die Hüftfalte darunter, ist die Kniebeuge tief genug.'],
+      ['Weg der Hantel', 'im Stand senkrecht durch die Hantel bis zum Fuß. Die Hantel sollte über der Fußmitte gerade auf und ab laufen.'],
+      ['Oberkörper', 'am tiefsten Punkt entlang des Rückens von der Hüfte zur Schulter. Rücken und Schienbein sollten ungefähr parallel sein.']])
+    || T(/bankdruck|floor press|brustpresse|dips/, [
+      ['Weg der Hantel', 'eine Linie von der Hantel oben (Arme gestreckt) zur Hantel unten (auf der Brust). Sie zeigt, ob die Hantel jedes Mal denselben Weg nimmt.'],
+      ['Tiefpunkt', 'waagerecht auf Brusthöhe am tiefsten Punkt, um zu sehen, ob jede Wiederholung gleich tief geht.']])
+    || T(/schulterdruck|military|overhead|arnold|landmine/, [
+      ['Weg der Hantel', 'senkrecht durch die Fußmitte nach oben. Oben sollte die Hantel über dieser Linie stehen, nicht davor.'],
+      ['Oberkörper', 'entlang des Rückens im Stand. Lehnst du dich beim Drücken weit nach hinten, weicht der Rücken deutlich davon ab.']])
+    || T(/rudern|klimmz|latzieh|pulldown|chin/, [
+      ['Oberkörper', 'entlang des Rückens in der Ausgangsposition. Bleibt der Oberkörper ruhig, oder schwingst du mit?'],
+      ['Bewegungsumfang', 'waagerecht auf der Höhe, die Griff oder Kinn am Ende erreichen sollen, z. B. Stange auf Kinnhöhe.']])
+    || T(/seitheben|frontheben|y-raise/, [
+      ['Höhe', 'waagerecht auf Schulterhöhe. Die Arme sollten bis etwa zur Linie kommen, nicht weit darüber.'],
+      ['Oberkörper', 'senkrecht entlang des Körpers im Stand. Weicht der Oberkörper beim Heben nach hinten ab, holst du Schwung.']])
+    || T(/curl/, [
+      ['Oberarm', 'senkrecht entlang des Oberarms in der Ausgangsposition. Der Ellbogen sollte beim Beugen an der Linie bleiben und nicht nach vorn wandern.'],
+      ['Oberkörper', 'senkrecht entlang des Rückens. So siehst du, ob du mit dem Oberkörper Schwung holst.']])
+    || T(/hip thrust|glute bridge|beckenheb/, [
+      ['Hüfte oben', 'am höchsten Punkt vom Knie zur Schulter. Die Hüfte sollte genau auf der Linie liegen, nicht darunter und nicht überstreckt darüber.']])
+    || T(/liegestut|plank|unterarmstutz/, [
+      ['Körperlinie', 'von der Schulter zum Knöchel. Hängt die Hüfte durch oder ragt sie hoch, siehst du es sofort.']])
+    || [['Gerader Weg', 'senkrecht neben das Gewicht oder den Griff, um zu sehen, ob er gerade läuft.'],
+      ['Bewegungsumfang', 'waagerecht an den Punkt, den du in jeder Wiederholung erreichen willst.']];
+}
+function vidLineGuide(name) {
+  const tips = vidLineTips(name);
+  return `<details class="card vid-guide"><summary>📖 Anleitung: Zeichnen und Technikkontrolle</summary>
+      <h3>1. Richtig filmen</h3>
+      <ul><li>Handy seitlich zur Übung, etwa auf Hüfthöhe und 2 bis 3 m entfernt. Du und das Gewicht sollten ganz im Bild sein, vom Kopf bis zu den Füßen.</li>
+        <li>Handy fest hinstellen, z. B. an eine Flasche oder auf eine Bank gelehnt, nicht in der Hand halten. Die Zeichnungen bleiben fest im Bild,
+          wackelt das Handy, passen sie nicht mehr zum Körper.</li>
+        <li>Das Handy sollte gerade stehen. Nur dann ist eine senkrechte Linie im Video auch wirklich senkrecht.</li>
+        <li>Gutes Licht und eng anliegende Kleidung helfen vor allem der automatischen Technikkontrolle.</li></ul>
+      <h3>2. Die passende Stelle finden</h3>
+      <p>Mit dem Schieberegler springst du grob, mit ‹ und › Bild für Bild. Für die Tiefe einer Kniebeuge suchst du z. B. den tiefsten Punkt.
+        Mit ½× oder ¼× siehst du schnelle Bewegungen besser.</p>
+      <h3>3. ✏️ Linie</h3>
+      <ol><li>Tipp auf „✏️ Linie“. Der Knopf wird blau, darunter steht, was als Nächstes zu tun ist.</li>
+        <li>Tipp den Anfang der Linie ins Video. Dort erscheint ein Punkt.</li>
+        <li>Tipp das Ende der Linie. Weicht die Linie höchstens 10° von senkrecht oder waagerecht ab, richtet die App sie automatisch gerade aus.</li></ol>
+      <p>Linien bewegen sich nicht mit, sie sind feste Bezugslinien. Spiel das Video danach ab und beobachte, wie sich Körper und Hantel zur Linie bewegen.</p>
+      <h3>4. 📐 Winkel</h3>
+      <ol><li>Bring das Video an die Stelle, an der du messen willst, z. B. den tiefsten Punkt einer Kniebeuge.</li>
+        <li>Tipp auf „📐 Winkel“ und dann drei Punkte ins Video: zuerst einen Endpunkt (z. B. Hüfte), dann den Scheitelpunkt (z. B. Knie),
+          dann den anderen Endpunkt (z. B. Knöchel).</li>
+        <li>Die App zeichnet beide Schenkel und zeigt den Winkel in Grad am Scheitelpunkt.</li></ol>
+      <p>Typische Messungen: Kniewinkel unten bei der Kniebeuge (Hüfte, Knie, Knöchel), Hüftwinkel oben beim Hip Thrust (Schulter, Hüfte, Knie),
+        Ellbogenwinkel unten bei Liegestützen (Schulter, Ellbogen, Handgelenk).</p>
+      <h3>5. 🎯 Hantelweg</h3>
+      <ol><li>Bring das Video an den Anfang der Wiederholung und tipp auf „🎯 Hantelweg“.</li>
+        <li>Tipp auf die Mitte der Hantel bzw. das Ende der Stange. Das Video springt danach von selbst ein kleines Stück (0,2 s) weiter.</li>
+        <li>Tipp wieder auf die Hantel, so lange, bis die Wiederholung zu Ende ist. Daraus entsteht eine Spur.</li>
+        <li>Zum Beenden auf „🎯 Fertig“ tippen.</li></ol>
+      <p>Ideal ist eine fast senkrechte Spur bei Kniebeuge, Kreuzheben und Schulterdrücken, beim Bankdrücken eine leichte Kurve.
+        „Zeichnungen löschen“ entfernt Linien, Winkel und Hantelweg dieses Videos.</p>
+      <h3>6. 🤖 Automatische Technikkontrolle (Test)</h3>
+      <p>Die App erkennt im Video deinen Körper (Schultern, Ellbogen, Handgelenke, Hüfte, Knie, Knöchel), zeichnet ein Skelett darüber und wertet jede
+        Wiederholung aus. Das läuft komplett auf deinem Handy, das Video wird nirgendwohin geschickt. Beim ersten Mal lädt die App dafür einmalig
+        etwa 19 MB (Körpererkennung MediaPipe von Google), danach geht es schneller.</p>
+      <ol><li>Tipp auf „🤖 Technik automatisch prüfen“. Die Auswertung dauert je nach Handy und Videolänge einige Sekunden bis etwa eine Minute.</li>
+        <li>Danach siehst du die erkannten Wiederholungen mit Tempo und, je nach Übung, Tiefe, Winkeln, Bewegungsumfang und Schwung.</li>
+        <li>Spiel das Video ab: Das Skelett läuft mit. Mit „Skelett aus“ blendest du es aus, „Neu prüfen“ wertet noch einmal aus.</li></ol>
+      <p><span>Bei dieser Übung achtet die Auswertung auf:</span> <span>${esc(typeof poseFocusText === 'function' ? poseFocusText(name) : 'Wiederholungen und Tempo')}</span>.</p>
+      <p>Grenzen: Es ist eine Schätzung aus einem einzelnen Kamerabild. Winkel sind auf etwa 5 bis 10° genau. Am besten klappt es seitlich gefilmt,
+        mit dem ganzen Körper im Bild. Verdecken Hantelscheiben oder Geräte Gelenke, wird es ungenauer. Die Hantel selbst erkennt die App nicht,
+        nur deine Hände. Das ersetzt keinen Blick von einem Trainer, hilft dir aber, Veränderungen von Video zu Video zu sehen.</p>
+      <h3>7. Sinnvolle Linien bei dieser Übung</h3>
+      <ul>${tips.map(([t, d]) => `<li><span class="vid-tip-t">${t}:</span> ${d}</li>`).join('')}</ul>
+    </details>`;
+}
+
+// v453: Zeichenwerkzeuge Linie, Winkel, Hantelweg
+const VID_MODES = [['line', '✏️', 'Linie'], ['angle', '📐', 'Winkel'], ['path', '🎯', 'Hantelweg']];
+const VID_PATH_STEP = 0.2;  // Hantelweg: so weit springt das Video nach jedem Tipp
+const VID_SNAP = 10;        // Grad: so nah an senkrecht/waagerecht wird eine Linie gerade gezogen
+function vidModeLabel(m) {
+  const [, icon, label] = VID_MODES.find(x => x[0] === m);
+  return vidState.mode !== m ? `${icon} ${label}` : m === 'path' ? '🎯 Fertig' : `${icon} Tippen …`;
+}
+function vidModeHint() {
+  const n = vidState.pts.length;
+  if (vidState.mode === 'line') return n ? 'Jetzt das Ende der Linie tippen.' : 'Tipp den Anfang der Linie ins Video.';
+  if (vidState.mode === 'angle') return ['Tipp den ersten Endpunkt, z. B. die Hüfte.', 'Tipp den Scheitelpunkt, z. B. das Knie.', 'Tipp den zweiten Endpunkt, z. B. den Knöchel.'][Math.min(n, 2)];
+  if (vidState.mode === 'path') return 'Tipp auf die Hantel. Das Video springt danach ein Stück weiter, dann wieder tippen. Zum Beenden „🎯 Fertig“.';
+  return '';
+}
+const vidAngleOf = (a, b, c) => {  // Winkel bei b in Grad (Punkte in Bildpunkten)
+  const u = [a[0] - b[0], a[1] - b[1]], w = [c[0] - b[0], c[1] - b[1]];
+  const d = Math.hypot(...u) * Math.hypot(...w);
+  return d ? Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1]) / d))) * 180 / Math.PI : 0;
+};
 const vidEl = id => document.querySelector(`video[data-vid="${id}"]`);
 const vidRec = id => vidCache && vidCache.list.find(v => v.id === id);
 function vidLinesDraw(id) {
   const v = vidEl(id), c = document.querySelector(`canvas[data-vlines="${id}"]`), rec = vidRec(id);
   if (!v || !c || !rec) return;
   const r = v.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
-  c.style.width = r.width + 'px'; c.style.height = r.height + 'px';
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) {
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    c.style.width = r.width + 'px'; c.style.height = r.height + 'px';
+  }
+  const g = c.getContext('2d'), W = c.width, H = c.height, P = p => [p[0] * W, p[1] * H];
+  g.clearRect(0, 0, W, H);
+  if (typeof poseDraw === 'function') poseDraw(g, rec, v, W, H, dpr);  // v453: Skelett der Technikkontrolle (darunter)
   const col = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3b82f6';
-  const pts = [...(rec.lines || [])];
-  if (vidState.draw && vidState.draw.id === id && vidState.draw.p1) pts.push([vidState.draw.p1, null]);
-  for (const [a, b] of pts) {
-    g.lineWidth = 3 * dpr; g.strokeStyle = col; g.fillStyle = col;
-    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 3 * dpr;
-    if (b) { g.beginPath(); g.moveTo(a[0] * c.width, a[1] * c.height); g.lineTo(b[0] * c.width, b[1] * c.height); g.stroke(); }
-    for (const p of [a, b].filter(Boolean)) { g.beginPath(); g.arc(p[0] * c.width, p[1] * c.height, 5 * dpr, 0, 7); g.fill(); }
+  const style = () => { g.lineWidth = 3 * dpr; g.strokeStyle = col; g.fillStyle = col; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 3 * dpr; };
+  const dot = (p, rad = 5) => { g.beginPath(); g.arc(p[0], p[1], rad * dpr, 0, 7); g.fill(); };
+  const seg = (a, b) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+  style();
+  for (const [a, b] of rec.lines || []) { seg(P(a), P(b)); dot(P(a)); dot(P(b)); }
+  // Winkel: beide Schenkel, Bogen und Gradzahl am Scheitelpunkt
+  for (const [a0, b0, c0] of rec.angles || []) {
+    const a = P(a0), b = P(b0), cc = P(c0);
+    seg(b, a); seg(b, cc); dot(a, 4); dot(cc, 4); dot(b, 5);
+    const a1 = Math.atan2(a[1] - b[1], a[0] - b[0]), a2 = Math.atan2(cc[1] - b[1], cc[0] - b[0]);
+    let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    g.beginPath(); g.arc(b[0], b[1], 22 * dpr, a1, a1 + d, d < 0); g.stroke();
+    const mid = a1 + d / 2, lx = b[0] + Math.cos(mid) * 40 * dpr, ly = b[1] + Math.sin(mid) * 40 * dpr;
+    const txt = `${Math.round(vidAngleOf(a, b, cc))}°`;
+    g.font = `800 ${16 * dpr}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowBlur = 0; g.lineWidth = 4 * dpr; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(txt, lx, ly);
+    g.fillStyle = '#fff'; g.fillText(txt, lx, ly); style();
+  }
+  // Hantelweg: Spur durch alle Punkte (nach Zeit), der Punkt zur aktuellen Stelle größer
+  const path = rec.path || [];
+  if (path.length) {
+    g.beginPath(); path.forEach((q, i) => { const p = P(q); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke();
+    const now = v.currentTime;
+    let near = -1, best = Infinity;
+    path.forEach((q, i) => { const dd = Math.abs(q[2] - now); if (dd < best) { best = dd; near = i; } });
+    path.forEach((q, i) => dot(P(q), i === near && best < 0.15 ? 7 : 3));
+  }
+  // angefangene Linie bzw. angefangener Winkel
+  if (vidState.mode && vidState.mode !== 'path' && vidState.id === id) {
+    const pts = vidState.pts.map(P);
+    if (pts.length === 2) seg(pts[0], pts[1]);
+    pts.forEach(p => dot(p));
   }
 }
 function vidTimeSync(id) {
@@ -499,20 +633,13 @@ function videoAfter() {
     const id = v.dataset.vid;
     v.playbackRate = vidState.rate;
     v.addEventListener('loadedmetadata', () => { vidLinesDraw(id); vidTimeSync(id); });
-    ['timeupdate', 'play', 'pause', 'seeked'].forEach(ev => v.addEventListener(ev, () => vidTimeSync(id)));
+    ['timeupdate', 'play', 'pause', 'seeked'].forEach(ev => v.addEventListener(ev, () => { vidTimeSync(id); vidLinesDraw(id); }));
+    // v453: beim Abspielen Skelett und Hantelweg flüssig mitzeichnen
+    v.addEventListener('play', () => { const loop = () => { if (v.paused || !v.isConnected) return; vidLinesDraw(id); requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
     v.addEventListener('ratechange', () => { if (v.playbackRate !== vidState.rate) v.playbackRate = vidState.rate; });
     const wrap = v.closest('.vid-wrap');
     wrap.addEventListener('click', e => {
-      if (vidState.draw) {
-        const r = v.getBoundingClientRect(), p = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(x => Math.min(1, Math.max(0, x)));
-        if (!vidState.draw.p1 || vidState.draw.id !== id) { vidState.draw = { id, p1: p }; vidLinesDraw(id); return; }
-        const rec = vidRec(id);
-        rec.lines = [...(rec.lines || []), [vidState.draw.p1, p]];
-        vidState.draw = null;
-        mPut('videos', rec).catch(mediaFail);
-        vidLinesDraw(id); vidDrawBtn();
-        return;
-      }
+      if (vidState.mode) { vidTap(id, v, e); return; }
       if (v.paused) v.play().catch(() => {}); else v.pause();
     });
   });
@@ -538,7 +665,7 @@ async function vidAdd(name, file, cam) {
 actions['vid-open-list'] = el => go('videos', { name: el.dataset.name, from: current.view === 'training' ? 'training' : 'exercise' });
 actions['vid-pick'] = el => { const name = current.params.name, cam = el.dataset.cam === '1'; mediaPick('video/*', cam, f => vidAdd(name, f, cam)); };
 actions['vid-help'] = () => go('videohelp', { name: current.params.name, from: current.params.from });
-actions['vid-open'] = el => (vidState.draw = null, go('video', { name: current.params.name, from: current.params.from, id: el.dataset.id, cmp: el.dataset.cmp || null }));
+actions['vid-open'] = el => (vidModeOff(), go('video', { name: current.params.name, from: current.params.from, id: el.dataset.id, cmp: el.dataset.cmp || null }));
 actions['vid-save'] = el => {
   const v = vidRec(el.dataset.id);
   if (!v) return;
@@ -569,21 +696,57 @@ actions['vid-speed'] = el => {
   document.querySelectorAll('video[data-vid]').forEach(v => { v.playbackRate = vidState.rate; });
   el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));
 };
-// Knopf „Linie zeichnen“ ohne neu zu zeichnen umschalten – sonst spränge das Video an den Anfang
-function vidDrawBtn() {
-  const b = document.querySelector('[data-action="vid-line"]');
-  if (b) { b.classList.toggle('primary', !!vidState.draw); b.textContent = `✏️ ${vidState.draw ? 'Jetzt ins Video tippen …' : 'Linie zeichnen'}`; }
+// v453: Tipp ins Video bei aktivem Werkzeug
+function vidTap(id, v, e) {
+  const r = v.getBoundingClientRect(), p = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(x => Math.min(1, Math.max(0, x)));
+  const rec = vidRec(id);
+  if (!rec) return;
+  if (vidState.id !== id) vidState.pts = [];
+  vidState.id = id;
+  if (vidState.mode === 'path') {
+    const t = Math.round(v.currentTime * 1000) / 1000;
+    rec.path = [...(rec.path || []).filter(q => Math.abs(q[2] - t) > 0.02), [p[0], p[1], t]].sort((a, b) => a[2] - b[2]);
+    mPut('videos', rec).catch(mediaFail);
+    v.pause();
+    if (v.duration) v.currentTime = Math.min(v.duration, v.currentTime + VID_PATH_STEP);
+    vidLinesDraw(id);
+    return;
+  }
+  vidState.pts.push(p);
+  let done = false;
+  if (vidState.mode === 'line' && vidState.pts.length === 2) {
+    const [p1] = vidState.pts, dx = (p[0] - p1[0]) * r.width, dy = (p[1] - p1[1]) * r.height;
+    const ang = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI);
+    if (Math.abs(ang - 90) <= VID_SNAP) p[0] = p1[0];
+    else if (ang <= VID_SNAP || ang >= 180 - VID_SNAP) p[1] = p1[1];
+    rec.lines = [...(rec.lines || []), [p1, p]];
+    done = true;
+  } else if (vidState.mode === 'angle' && vidState.pts.length === 3) {
+    rec.angles = [...(rec.angles || []), vidState.pts.slice()];
+    done = true;
+  }
+  if (done) { mPut('videos', rec).catch(mediaFail); vidModeOff(); }
+  vidLinesDraw(id); vidDrawBtn();
 }
-actions['vid-line'] = () => {
-  const was = vidState.draw;
-  vidState.draw = was ? null : { id: null, p1: null };
-  if (was && was.id) vidLinesDraw(was.id);
+function vidModeOff() { vidState.mode = null; vidState.id = null; vidState.pts = []; }
+// Knöpfe ohne neu zu zeichnen umschalten – sonst spränge das Video an den Anfang
+function vidDrawBtn() {
+  document.querySelectorAll('[data-action="vid-mode"]').forEach(b => { b.classList.toggle('primary', vidState.mode === b.dataset.m); b.textContent = vidModeLabel(b.dataset.m); });
+  const h = document.querySelector('[data-vmhint]');
+  if (h) { h.textContent = vidModeHint(); h.hidden = !vidState.mode; }
+}
+actions['vid-mode'] = el => {
+  const m = el.dataset.m, ids = [current.params.id, current.params.cmp].filter(Boolean);
+  if (vidState.mode === m) vidModeOff(); else { vidModeOff(); vidState.mode = m; }
+  ids.forEach(vidLinesDraw);
   vidDrawBtn();
 };
 actions['vid-lines-clear'] = () => {
   const ids = [current.params.id, current.params.cmp].filter(Boolean);
-  Promise.all(ids.map(id => { const r = vidRec(id); if (!r || !(r.lines || []).length) return null; r.lines = []; return mPut('videos', r); }))
-    .then(() => { vidState.draw = null; ids.forEach(vidLinesDraw); vidDrawBtn(); }).catch(mediaFail);
+  if (!ids.some(id => { const r = vidRec(id); return r && ((r.lines || []).length || (r.angles || []).length || (r.path || []).length); })) { toast('Noch nichts gezeichnet'); return; }
+  if (!askOk('Alle Linien, Winkel und den Hantelweg dieses Videos löschen?')) return;
+  Promise.all(ids.map(id => { const r = vidRec(id); if (!r) return null; r.lines = []; r.angles = []; r.path = []; return mPut('videos', r); }))
+    .then(() => { vidModeOff(); ids.forEach(vidLinesDraw); vidDrawBtn(); }).catch(mediaFail);
 };
 fields['vid-seek'] = el => { const v = vidEl(el.dataset.id); if (v && v.duration) { v.pause(); v.currentTime = Number(el.value) / 1000 * v.duration; } };
 

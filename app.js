@@ -7304,6 +7304,13 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 453, date: '2026-12-02', items: [
+    ['Videos: Neue Werkzeuge. Mit „📐 Winkel“ tippst du drei Punkte an, z. B. Hüfte, Knie und Knöchel, und siehst den Winkel in Grad. Mit „🎯 Hantelweg“ verfolgst du die Hantel Bild für Bild und siehst ihre Spur. Linien richtet die App jetzt schon bis 10° Abweichung gerade aus.'],
+    ['Videos (Test): Die automatische Technikkontrolle erkennt deinen Körper im Video, zeichnet ein Skelett darüber und wertet jede Wiederholung aus: Tempo und je nach Übung Tiefe, Winkel, Bewegungsumfang und Schwung. Das läuft nur auf deinem Handy. Beim ersten Mal lädt die App dafür einmalig etwa 19 MB.'],
+  ] },
+  { v: 452, date: '2026-12-02', items: [
+    ['Videos: Unter dem Video gibt es jetzt eine ausführliche Anleitung, wie du richtig filmst und Linien setzt, mit Vorschlägen passend zur Übung. Fast senkrechte oder waagerechte Linien richtet die App automatisch gerade aus.'],
+  ] },
   { v: 451, date: '2026-12-02', items: [
     ['Muskelkarte: Auch die Karte mit den beteiligten Muskeln (Bibliothek und „i“ bei einer Übung) zeigt bei „weiblich“ jetzt eine Frauenfigur.'],
   ] },
