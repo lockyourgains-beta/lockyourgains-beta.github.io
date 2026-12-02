@@ -7351,6 +7351,13 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 456, date: '2026-12-02', items: [
+    ['Bewegte Figuren, Teil 1 (Drücken): Jetzt bewegen sich auch alle Varianten von Bankdrücken, Schräg- und Negativbank, Floor Press, Brustpresse, Fliegende, Butterfly, Crossover, Dips, Liegestütze, Schulterdrücken mit Kurzhanteln und an der Maschine sowie Landmine Press.'],
+  ] },
+  { v: 455, date: '2026-12-02', items: [
+    ['Bewegte Figuren verbessert: Beim Schulterdrücken und Latziehen bleiben Griffbreite und Stange jetzt gleich, nur die Hände gehen hoch und runter. Beim Kreuzheben steht die Hantel am Start auf dem Boden, bei der Kniebeuge liegt die Stange sichtbar auf dem Rücken, und Ausfallschritte gehen tiefer.'],
+    ['Neue Übung „Rudern Langhantel breit“: weit im Obergriff mit abgespreizten Ellbogen, vor allem für den Trapez. „Rudern Langhantel Untergriff“ ist jetzt die enge Variante für den Lat. Beide haben eine eigene Figur.'],
+  ] },
   { v: 454, date: '2026-12-02', items: [
     ['Übungsbibliothek (Test): Bei zehn Übungen bewegt sich die Figur jetzt, z. B. Kniebeugen, Kreuzheben, Bankdrücken, Latziehen und Hip Thrust. Mit dem Knopf unten rechts in der Figur hältst du die Bewegung an oder startest sie wieder.'],
   ] },

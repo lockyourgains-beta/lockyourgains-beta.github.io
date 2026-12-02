@@ -68,6 +68,7 @@ const EXERCISE_LIST = [
   ['Latziehen Maschine einarmig', N, 'lat'],
   ['Rudern Langhantel vorgebeugt', G, 'lat'],
   ['Rudern Langhantel Untergriff', G, 'lat'],
+  ['Rudern Langhantel breit', N, 'trapez'],  // v455 (User 2026-12-02): weit im Obergriff, Ellbogen abgespreizt
   ['Rudern Langhantel Pendlay', G, 'lat'],
   ['Rudern Kurzhantel einarmig', N, 'lat'],
   ['Rudern Kurzhantel beidarmig vorgebeugt', N, 'lat'],
@@ -497,6 +498,7 @@ const EX_PROFILE = {
   "Latziehen Maschine einarmig": 'onearm_pull',
   "Rudern Langhantel vorgebeugt": 'row_free',
   "Rudern Langhantel Untergriff": 'row_free',
+  "Rudern Langhantel breit": 'row_free',
   "Rudern Langhantel Pendlay": 'row_free',
   "Rudern Kurzhantel einarmig": 'row_free',
   "Rudern Kurzhantel beidarmig vorgebeugt": 'row_free',
