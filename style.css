@@ -3916,6 +3916,8 @@ table.wiz-sum th:last-child, table.wiz-sum td:last-child { border-left: 1px soli
 .mm-card { padding: 14px 14px 12px; }
 .mm-svg { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; }
 .mm-skin { fill: color-mix(in srgb, var(--text) 9%, var(--card)); }
+.mm-hair { fill: color-mix(in srgb, var(--text) 42%, var(--card)); }  /* v451: Haare der Frauenfigur */
+.mm-hair2 { fill: color-mix(in srgb, var(--text) 62%, var(--card)); }
 .mm-m { fill: color-mix(in srgb, var(--text) 20%, var(--card)); stroke: var(--card); stroke-width: .6; stroke-linejoin: round; transition: fill .3s; }
 .mm-m.s { fill: #f59e0b; }
 .mm-m.p { fill: #ef4444; animation: mm-glow 2.4s ease-in-out infinite; }

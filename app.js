@@ -7304,6 +7304,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 451, date: '2026-12-02', items: [
+    ['Muskelkarte: Auch die Karte mit den beteiligten Muskeln (Bibliothek und „i“ bei einer Übung) zeigt bei „weiblich“ jetzt eine Frauenfigur.'],
+  ] },
   { v: 450, date: '2026-12-02', items: [
     ['Übungsfiguren: Hast du im Profil „weiblich“ gewählt, zeigt eine Frauenfigur die Übungen, auch bei Mobility und Yoga. Sie hat schmalere Schultern und Taille, eine breitere Hüfte, schlankere Arme und einen Pferdeschwanz. Die eingefärbten Muskeln bleiben gleich.'],
   ] },

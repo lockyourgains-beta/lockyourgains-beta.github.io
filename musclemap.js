@@ -79,10 +79,47 @@ function mmMuscles(name, also) {
   return primary.size || secondary.size ? { primary, secondary } : null;
 }
 
+/* v451 (User 2026-12-02): Frauenkörper, wenn im Profil „weiblich“ gewählt ist – dieselbe Umformung wie bei den Übungsfiguren
+   (female.js im Entwurfsordner): schmalere Schultern und Taille, breitere Hüfte, schlankere Arme und Unterschenkel, dazu Haare.
+   Im Umriss gehören die Punkte von der Schulter außen bis zur Achsel innen zum Arm (Reihenfolge, nicht Lage: am Unterarm und an der
+   Hüfte liegen Punkte fast aufeinander); Muskelflächen nach Muskel: Ober-, Unterarm, Unterschenkel, sonst Rumpf und Oberschenkel. */
+const MM_F_K = [[0, .95], [28, .95], [36, .88], [60, .88], [82, .84], [96, 1], [108, 1.11], [124, 1.09], [144, 1], [230, 1]];
+const MM_F_SH = (73 - 50) * (.88 - 1);
+const mmLerp = (tab, v) => {
+  if (v <= tab[0][0]) return tab[0][1];
+  for (let i = 1; i < tab.length; i++) if (v <= tab[i][0]) { const [a, fa] = tab[i - 1], [b, fb] = tab[i]; return fa + (fb - fa) * (v - a) / (b - a); }
+  return tab[tab.length - 1][1];
+};
+const mmFBody = (x, y) => [50 + (x - 50) * mmLerp(MM_F_K, y), y];
+const mmFUp = (x, y) => [75.5 + (x - 75.5) * .86 + MM_F_SH, y];
+const mmFFore = (x, y) => [79.5 + (x - 79.5) * .88 + MM_F_SH, y];
+const mmFShin = (x, y) => [63 + (x - 63) * .9, y];
+const mmWarp = (d, fn) => d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (_, x, y) => fn(+x, +y).map(v => v.toFixed(1)).join(','));
+const MM_F_SEG = { bizeps: mmFUp, trizeps: mmFUp, schulter_seite: mmFUp, unterarme: mmFFore, waden: mmFShin };
+let mmFem = null;
+function mmFemData() {
+  if (mmFem) return mmFem;
+  let arm = false;
+  const skin = MM_SKIN.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (_, xs, ys) => {
+    const x = +xs, y = +ys;
+    if (x === 80.5 && y === 40) arm = true;
+    const fn = arm ? (y < 87 ? mmFUp : mmFFore) : y > 157 ? mmFShin : mmFBody;
+    if (x === 70.5 && y === 92) arm = false;
+    return fn(x, y).map(v => v.toFixed(1)).join(',');
+  });
+  const sh = list => list.map(([k, d]) => [k, mmWarp(d, MM_F_SEG[k] || mmFBody)]);
+  return (mmFem = { skin, front: sh(MM_FRONT), back: sh(MM_BACK) });
+}
+const MM_HAIR_FRONT = '<path class="mm-hair" d="M40.6,15 Q40.2,3.2 50,3 Q59.8,3.2 59.4,15 Q56.5,8.8 50,8.6 Q43.5,8.8 40.6,15 Z"/>';
+const MM_HAIR_BACK = '<ellipse cx="50" cy="14.6" rx="9.4" ry="11.4" class="mm-hair"/><path class="mm-hair" d="M46.6,18 Q50,16 53.4,18 Q55.4,27 51.8,37.5 Q50,39.5 48.2,37.5 Q44.6,27 46.6,18 Z"/><rect x="46.8" y="23" width="6.4" height="2.6" rx="1.2" class="mm-hair2"/>';
+const mmIsFem = () => typeof profileSex === 'function' && profileSex() === 'f';
+
 function mmBody(shapes, x, m) {
   const cls = k => m.primary.has(k) ? 'mm-m p' : m.secondary.has(k) ? 'mm-m s' : 'mm-m';
-  const half = `<path class="mm-skin" d="${MM_SKIN}"/>` + shapes.map(([k, d]) => `<path class="${cls(k)}" d="${d}"/>`).join('');
-  return `<g transform="translate(${x},0)">${half}<g transform="translate(100,0) scale(-1,1)">${half}</g></g>`;
+  const fem = mmIsFem(), F = fem ? mmFemData() : null, back = shapes === MM_BACK;
+  const list = fem ? (back ? F.back : F.front) : shapes;
+  const half = `<path class="mm-skin" d="${fem ? F.skin : MM_SKIN}"/>` + list.map(([k, d]) => `<path class="${cls(k)}" d="${d}"/>`).join('');
+  return `<g transform="translate(${x},0)">${half}<g transform="translate(100,0) scale(-1,1)">${half}</g>${fem ? (back ? MM_HAIR_BACK : MM_HAIR_FRONT) : ''}</g>`;
 }
 
 // Karte für die Bibliotheksseite
