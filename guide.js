@@ -512,6 +512,15 @@ const GUIDE_MACHINE_SQUAT = {
   safety: 'Am Ende des Satzes die Sicherung wieder einlegen.',
 };
 const GUIDE_EX = {
+  'Y-Raises Kabelzug': { setup: ['Zwischen zwei Seilzüge stellen, die Rollen ganz unten, Griffe über Kreuz fassen (rechte Hand links, linke Hand rechts).'],
+    steps: ['Arme leicht gebeugt schräg nach vorn oben zu einem Y heben, Daumen zeigen nach oben.', 'Kurz halten.', 'Langsam absenken, bis sich die Hände vor dem Körper kreuzen.'],
+    tips: ['Leichtes Gewicht.', 'Schultern unten lassen, nicht mit dem Nacken ziehen.'] },
+  'Wadenheben Maschine': { setup: ['Schulterpolster auf die Schultern, Fußballen auf die Kante der Fußplatte, Fersen frei.', 'Beine gestreckt, Knie nicht ganz durchdrücken.'],
+    steps: ['Fersen langsam unter die Kante sinken lassen, bis die Waden gedehnt sind.', 'Auf die Fußballen hochdrücken, oben kurz halten.', 'Kontrolliert wieder absenken.'],
+    tips: ['Unten die volle Dehnung mitnehmen, nicht wippen.'] },
+  'Beinheben liegend mit Hüftheben (Kerze)': { setup: ['Auf den Rücken legen, Arme neben dem Körper, Handflächen auf dem Boden.'],
+    steps: ['Gestreckte Beine langsam bis senkrecht heben.', 'Das Becken vom Boden abheben und die Füße gerade zur Decke schieben (Kerze).', 'Wirbel für Wirbel abrollen und die Beine langsam senken, ohne dass sie den Boden berühren.'],
+    tips: ['Mit dem Bauch heben, nicht mit Schwung.', 'Den unteren Rücken beim Senken am Boden halten.'] },
   'Kniebeugen Multipresse': { setup: ['Stange auf den oberen Rücken, Füße etwas vor dem Körper, schulterbreit.', 'Stange durch Drehen aus der Sicherung lösen.'],
     safety: 'Sicherheitsanschläge auf die passende Höhe einstellen.' },
   'Kniebeugen Box': { steps: ['Hüfte nach hinten auf die Box setzen, bis das Gesäß sie leicht berührt.', 'Kurz sitzen, Spannung halten.', 'Kraftvoll aufstehen.'] },

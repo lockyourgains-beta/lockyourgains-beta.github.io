@@ -143,6 +143,7 @@ const EXERCISE_LIST = [
   ['Seitheben Kabelzug einarmig', A, 'schulter_seite'],
   ['Seitheben Maschine', A, 'schulter_seite'],
   ['Y-Raises', A, 'schulter_seite'],
+  ['Y-Raises Kabelzug', A, 'schulter_seite'],  // v465 (User 2026-12-03)
   ['Frontheben Kurzhantel', A, 'schulter_vorne'],
   ['Frontheben Langhantel', A, 'schulter_vorne'],
   ['Frontheben Kabelzug', A, 'schulter_vorne'],
@@ -246,7 +247,6 @@ const EXERCISE_LIST = [
   ['Hip Thrust Kurzhantel', N, 'gesaess'],
   ['Glute Bridge', A, 'gesaess'],
   ['Gesäß-Kickbacks Kabelzug', A, 'gesaess'],
-  ['Gesäß-Kickbacks Kabelzug diagonal', A, 'gesaess'],   // v218 (User)
   ['Gesäß-Kickbacks Kabelzug seitlich', A, 'gesaess'],   // v222 (User, statt „überkreuzt“)
   ['Gesäßmaschine (Glute Kickback)', A, 'gesaess'],
   ['Abduktoren Maschine', A, 'abduktoren'],
@@ -254,6 +254,7 @@ const EXERCISE_LIST = [
   ['Adduktoren Maschine', A, 'adduktoren'],
   ['Adduktoren Kabelzug', A, 'adduktoren'],
   ['Wadenheben stehend', A, 'waden'],
+  ['Wadenheben Maschine', A, 'waden'],  // v465 (User 2026-12-03): stehende Wadenmaschine mit Schulterpolstern
   ['Wadenheben sitzend', A, 'waden'],
   ['Wadenheben einbeinig', A, 'waden'],
   ['Wadenheben an der Beinpresse', A, 'waden'],
@@ -289,6 +290,7 @@ const EXERCISE_LIST = [
   ['Sit-ups Schrägbank', A, 'bauch'],
   ['Beinheben hängend', A, 'bauch'],
   ['Beinheben liegend', A, 'bauch'],
+  ['Beinheben liegend mit Hüftheben (Kerze)', A, 'bauch'],  // v465 (User 2026-12-03): fortgeschritten, Becken hebt sich bis zur Kerze
   ['Knieheben hängend', A, 'bauch'],
   ['Knieheben Dipstation', A, 'bauch'],
   ['Plank (Unterarmstütz)', A, 'bauch'],
@@ -570,6 +572,7 @@ const EX_PROFILE = {
   "Seitheben Kabelzug einarmig": 'raise_behind',
   "Seitheben Maschine": 'raise_machine',
   "Y-Raises": 'raise_db',
+  "Y-Raises Kabelzug": 'raise_cable',
   "Frontheben Kurzhantel": 'raise_db',
   "Frontheben Langhantel": 'raise_db',
   "Frontheben Kabelzug": 'raise_cable',
@@ -665,7 +668,6 @@ const EX_PROFILE = {
   "Hip Thrust Kurzhantel": 'hipthrust',
   "Glute Bridge": 'hipthrust',
   "Gesäß-Kickbacks Kabelzug": 'glute_cable',
-  "Gesäß-Kickbacks Kabelzug diagonal": 'glute_cable',
   "Gesäß-Kickbacks Kabelzug seitlich": 'glute_cable',
   "Gesäßmaschine (Glute Kickback)": 'glute_cable',
   "Abduktoren Maschine": 'abduct',
@@ -673,6 +675,7 @@ const EX_PROFILE = {
   "Adduktoren Maschine": 'abduct',
   "Adduktoren Kabelzug": 'abduct',
   "Wadenheben stehend": 'calf_stand',
+  "Wadenheben Maschine": 'calf_stand',
   "Wadenheben sitzend": 'calf_seat',
   "Wadenheben einbeinig": 'calf_stand',
   "Wadenheben an der Beinpresse": 'calf_stand',
@@ -704,6 +707,7 @@ const EX_PROFILE = {
   "Sit-ups Schrägbank": 'abs_mid',
   "Beinheben hängend": 'legraise',
   "Beinheben liegend": 'legraise',
+  "Beinheben liegend mit Hüftheben (Kerze)": 'legraise',
   "Knieheben hängend": 'legraise',
   "Knieheben Dipstation": 'legraise',
   "Russian Twists": 'abs_mid',
@@ -841,7 +845,7 @@ const HOME_EX = {
   'Hip Thrust Kurzhantel': ['db'], 'Hip Thrust am Sofa': [], 'Glute Bridge': [], 'Glute Bridge einbeinig': [],
   'Kickbacks Band (Gesäß)': ['band'], 'Monster Walk (Band)': ['band'], 'Seitliches Beinheben liegend': [], 'Clamshells': [],
   'Copenhagen Plank': [], 'Wadenheben an der Treppe': [], 'Wadenheben einbeinig': ['db'],
-  'Crunches': [], 'Sit-ups': [], 'Beinheben liegend': [], 'Plank (Unterarmstütz)': [], 'Seitstütz': [], 'Dead Bug': [],
+  'Crunches': [], 'Sit-ups': [], 'Beinheben liegend': [], 'Beinheben liegend mit Hüftheben (Kerze)': [], 'Plank (Unterarmstütz)': [], 'Seitstütz': [], 'Dead Bug': [],
   'Beinheben hängend': ['bar'], 'Knieheben hängend': ['bar'], 'Russian Twists': ['db|kb'],
   // Calisthenics (v222)
   'Archer-Liegestütze': [], 'Pseudo-Planche-Liegestütze': [], 'Einarmige Liegestütze': [], 'Klatsch-Liegestütze': [],

@@ -7368,6 +7368,13 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 465, date: '2026-12-03', items: [
+    ["Bewegte Figuren nachgebessert: Alle Abläufe mit Zwischenstellungen laufen jetzt durchgehend flüssig, ohne an jeder Zwischenstellung abzubremsen (Kniebeugen, Ausfallschritte, Kreuzheben, rumänisches Kreuzheben, Umsetzen, Reißen). Beim Umsetzen und Reißen bleibt die Scheibe gleich groß."],
+    ["Brust und Rücken: Crossover, Crossover von oben und Butterfly am Kabel haben eigene Bilder, die Schrägmaschine wieder ihren Hebelarm. Dips assistiert stehen auf einem Kniepolster, die Dips-Maschine ist sitzend. Überzüge haben einen größeren Weg. Rudern breit am Kabel und an der Maschine, Face Pulls, Band Pull-Aparts und Reverse Flys bewegen sich ohne Verdrehen und Umspringen der Arme."],
+    ["Schultern und Arme: Schulterdrücken startet tiefer auf Kinnhöhe, beim Seitheben sind die Ellbogen leicht über den Händen, Landmine Press tiefer in den Knien mit längerer Stange, Pike-Liegestütze mit geraderem Oberkörper. SZ-Stangen sind deutlich zu sehen (auch beim aufrechten Rudern), Konzentrationscurls von vorn, Trizepsdrücken näher am Kabel."],
+    ["Beine und Rumpf: Kniebeugen und Box-Kniebeugen aufrechter, Frontkniebeugen mit verschränkten Armen, Sissy Squats tiefer, Reverse Hack mit richtig geneigter Fußplatte, Hip Thrust mit mehr Weg, Abduktoren- und Adduktorenmaschine von vorn. Crunches mit verschränkten Armen, Sit-ups eingerundet, beim Dragon Flag bleiben Kopf und oberer Rücken liegen. Hyperextensions mit kürzerer Auflage, Wall Balls werfen nach oben."],
+    ["Neue Übungen: Y-Raises Kabelzug, Wadenheben Maschine und Beinheben liegend mit Hüftheben (Kerze). Gesäß-Kickbacks Kabelzug diagonal sind gestrichen."],
+  ] },
   { v: 464, date: '2026-12-03', items: [
     ["Bewegte Figuren bei Mobility und Yoga (Etappe 6): 79 Mobility-Übungen bewegen sich jetzt in der Beschreibung, etwa Katze-Kuh, Inchworm, Beinschwingen, Hüftkreisen, Armkreisen, Offenes Buch und Nackenübungen. Reine Dehnhalten bleiben still."],
     ["Yoga: Katze-Kuh, Vogel-Hund, Hüft-, Schulter- und Handgelenkkreisen, Bauchdrehung mit gestreckten Beinen, Delfin-Brett und Knie zur Nase bewegen sich. Die übrigen Haltungen sind Halteübungen und bleiben still. Wie bei den Kraftübungen hält der Knopf unten rechts die Bewegung an."],
