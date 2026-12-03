@@ -581,7 +581,7 @@ function fmtSet(s, name) {
    Beide Seiten haben dasselbe Gewicht und Ziel. Als Wiederholungen des Satzes zählt die schwächere Seite (s.reps = Minimum), danach
    richten sich Steigerung, Vergleich und Bestwerte. Gespeichert wird zusätzlich side: [links, rechts]. */
 const UNI_RE = /einarmig|einbeinig|ausfallschritt|split[ -]?squat|lunge|kickback|step[- ]?ups?\b|konzentrationscurl|pistol|einseitig|single[- ](arm|leg)|one[- ](arm|leg)/i;
-const uniEx = name => UNI_RE.test(String(name || ''));
+const uniEx = name => UNI_RE.test(String(name || '')) || (typeof UNI_LIST !== 'undefined' && UNI_LIST.has(nameKey(name || '')));  // v467: feste Liste in exercises.js
 const uniOn = en => !!(en && uniEx(en.name) && !en.holdSec && data.profile && data.profile.uniSides && data.profile.uniSides[nameKey(en.name)]);
 const uniSetTxt = s => s && s.side ? ` (L ${s.side[0]} | R ${s.side[1]})` : '';
 const uniPct = (l, r) => { const lo = Math.min(l, r); return lo > 0 ? Math.round((Math.max(l, r) - lo) / lo * 100) : null; };
@@ -7368,6 +7368,12 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 467, date: '2026-12-03', items: [
+    ["Seiten einzeln eintragen geht jetzt bei viel mehr Übungen: bei Kurzhantel- und Kettlebell-Übungen außer Drücken, an Maschinen und Kabelzügen mit getrennten Griffen oder Polstern (auch Brustpresse, Rudermaschine, Beinpresse, Beinstrecker und Beinbeuger) und bei Meadows Row, Landmine Press, Archer-Übungen, Shrimp Squats, Clamshells, Holzhacker und Rotationsmaschine. Den Knopf findest du im Training über den Sätzen."],
+  ] },
+  { v: 466, date: '2026-12-03', items: [
+    ["Bewegte Figuren: Bei Kniebeugen liegt die Langhantel höher auf dem oberen Rücken. Bei Sissy Squats bleibt die Hand fest am Pfosten. Reverse Hack und Hack Squat stehen auf einem Grundrahmen, Schiene und Fußplatte gehören zur selben Maschine."],
+  ] },
   { v: 465, date: '2026-12-03', items: [
     ["Bewegte Figuren nachgebessert: Alle Abläufe mit Zwischenstellungen laufen jetzt durchgehend flüssig, ohne an jeder Zwischenstellung abzubremsen (Kniebeugen, Ausfallschritte, Kreuzheben, rumänisches Kreuzheben, Umsetzen, Reißen). Beim Umsetzen und Reißen bleibt die Scheibe gleich groß."],
     ["Brust und Rücken: Crossover, Crossover von oben und Butterfly am Kabel haben eigene Bilder, die Schrägmaschine wieder ihren Hebelarm. Dips assistiert stehen auf einem Kniepolster, die Dips-Maschine ist sitzend. Überzüge haben einen größeren Weg. Rudern breit am Kabel und an der Maschine, Face Pulls, Band Pull-Aparts und Reverse Flys bewegen sich ohne Verdrehen und Umspringen der Arme."],

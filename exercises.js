@@ -799,6 +799,34 @@ const SPORT_NEW = new Set(['Archer-Liegestütze', 'Pseudo-Planche-Liegestütze',
   'L-Sit', 'Toes to Bar', 'Dragon Flag', 'Scheibenwischer (Windshield Wipers)', 'Freier Handstand', 'Planche Lean', 'Planche Advanced Tuck', 'Planche gegrätscht', 'Front Lever Advanced Tuck', 'Front Lever ein Bein', 'Front Lever gegrätscht', 'Front Lever', 'Stütz halten', 'Tuck L-Sit', 'V-Sit', 'SkiErg', 'Schlitten ziehen (Sled Pull)',
   'Burpee-Weitsprünge (Burpee Broad Jumps)', 'Sandsack-Ausfallschritte (Sandbag Lunges)', 'Wall Balls', 'Laufen'].map(n => n.toLowerCase()));
 
+/* v467 (User 2026-12-03): „Seiten einzeln eintragen“ zusätzlich zur Namenserkennung (UNI_RE in app.js) bei allen Übungen,
+   die man auch einseitig machen kann: Kurzhantel und Kettlebell außer Druckübungen und Übungen mit einem Gewicht in beiden Händen,
+   Maschinen und Kabelzüge mit getrennten Griffen bzw. Polstern (auch Brustpressen); Stangen, Seile und beidbeinige Polster nicht. */
+const UNI_LIST = new Set([
+  // Kurzhantel, Kettlebell
+  'Fliegende Flachbank (Kurzhantel)', 'Fliegende Schrägbank (Kurzhantel)', 'Fliegende Negativbank (Kurzhantel)', 'Fliegende am Boden (Kurzhantel)',
+  'Rudern Kurzhantel beidarmig vorgebeugt', 'Rudern Kurzhantel brustgestützt (Schrägbank)', 'Shrugs Kurzhantel',
+  'Seitheben Kurzhantel', 'Seitheben Kurzhantel sitzend', 'Seitheben liegend (Schrägbank)', 'Frontheben Kurzhantel', 'Vorgebeugtes Seitheben (Kurzhantel)',
+  'Bizepscurls Kurzhantel', 'Bizepscurls Kurzhantel Schrägbank', 'Hammercurls Kurzhantel', 'Scottcurls Kurzhantel', 'Bizepscurls Kettlebell',
+  'Handgelenkcurls (Unterarme)', 'Trizepsdrücken über Kopf Kurzhantel', 'Stirndrücken Kurzhantel',
+  // Maschinen und Kabelzüge
+  'Bankdrücken Schrägmaschine', 'Brustpresse Maschine', 'Brustpresse Maschine eng', 'Brustpresse Maschine breit', 'Brustpresse Maschine Negativ',
+  'Brustpresse Kabelzug stehend', 'Butterfly Maschine', 'Butterfly Kabelzug', 'Kabelzug Crossover', 'Kabelzug Crossover von oben',
+  'Kabelzug Crossover von unten', 'Kabelzug Fliegende Schrägbank', 'Latziehen Maschine',
+  'Rudern Maschine', 'Rudern Maschine eng', 'Rudern Maschine breit', 'Rudern Maschine Neutralgriff', 'Rudern Maschine Untergriff',
+  'Rudern Maschine brustgestützt', 'Low Row Maschine', 'High Row Maschine', 'Schulterdrücken Maschine',
+  'Seitheben Kabelzug', 'Seitheben Maschine', 'Y-Raises Kabelzug', 'Frontheben Kabelzug',
+  'Reverse Butterfly Maschine', 'Reverse Butterfly Kabelzug', 'Reverse Flys Kabelzug',
+  'Bizepscurls Kabelzug hinter dem Körper (Bayesian)', 'Bizepscurls Maschine', 'Scottcurls Maschine',
+  'Trizepsdrücken über Kopf Maschine', 'Trizepsmaschine', 'Dips Maschine',
+  'Beinpresse', 'Beinpresse 45°', 'Beinpresse horizontal', 'Beinpresse vertikal', 'Beinstrecker', 'Beinbeuger liegend', 'Beinbeuger sitzend',
+  'Hip Thrust Maschine', 'Abduktoren Kabelzug', 'Adduktoren Kabelzug',
+  'Wadenheben Maschine', 'Wadenheben sitzend', 'Wadenheben an der Beinpresse', 'Wadenheben Hackenschmidt',
+  'Rotationsmaschine', 'Holzhacker Kabelzug',
+  // ohne Gerät oder mit Langhantel, immer eine Seite nach der anderen
+  'Meadows Row', 'Landmine Press', 'Archer-Liegestütze', 'Archer-Klimmzüge', 'Shrimp Squats', 'Seitliches Beinheben liegend', 'Clamshells',
+].map(n => n.toLowerCase()));
+
 // „Nur Maschinentraining“: Geräte mit geführter Bewegung, Kabelzüge und Multipresse – keine Lang- und Kurzhanteln
 // („Wadenheben stehend“ fehlt bewusst, das geht auch frei)
 const MACHINE_RE = /maschine|kabelzug|multipresse|beinpresse|beinstrecker|beinbeuger|hackenschmidt|pendulum|belt squat|latziehen|face pulls|low row|high row|wadenheben sitzend/i;

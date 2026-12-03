@@ -258,7 +258,7 @@ const fbDbV = (p, w = 8) => rect(p[0] - 1.5, p[1] - w, 3, 2 * w, 'eq3') + rect(p
 const solePlate = (J, a, w = 44) => { const r = r2(a), lx = 6, ly = 10.5; return padR(J.ankle[0] + lx * Math.cos(r) - ly * Math.sin(r), J.ankle[1] + lx * Math.sin(r) + ly * Math.cos(r), w, 6, a); };
 // Langhantel hinter dem Körper (Nacken, Frontablage): kleinere Scheibe
 const barAt = (J, P, back = true, r = 15) => { const d = d2(P.torso + (P.curl || 0)), n = back ? [d[1], -d[0]] : [-d[1], d[0]];
-  const up = back ? -7 : -3, out = back ? 10 : 9;  // vorn: auf den vorderen Schultern (v461 etwas tiefer, sonst vor dem Kinn)
+  const up = back ? -2 : -3, out = back ? 10 : 9;  // vorn: auf den vorderen Schultern (v461 etwas tiefer, sonst vor dem Kinn); hinten v466 (User): höher auf dem oberen Rücken
   return [J.sh[0] + d[0] * up + n[0] * out, J.sh[1] + d[1] * up + n[1] * out]; };
 // Langhantel leicht schräg von der Seite: Stange waagerecht, nahe Scheibe hinter dem Körper (vorn gezeichnet), ferne Scheibe dahinter
 const BB_OFF = [-17, 0];
@@ -1119,16 +1119,18 @@ side('Sprung-Kniebeugen', ['Sprung-Kniebeugen (Jump Squats)'], QU, [...QUs, 'wad
     kf: [[0, { ankle: [122, 182], leg: [0, 120], torso: -48, arm: [128, 118], foot: 0 }], [.45, { ankle: [122, 177], leg: [89, 92], torso: -84, arm: [-30, -40], foot: 30 }],
       [1, { ankle: [122, 164], leg: [91, 91], torso: -88, arm: [-74, -80], foot: 44 }]] }), () => ({}));
 // Sissy: auf den Fußballen, eine Hand an der Stange; Knie weit nach vorn, Oberkörper und Oberschenkel bilden eine Linie nach hinten
-const SISSY_H = [130, 80];
+const SISSY_H = [130, 86];  // v466 (User): die Hand bleibt fest am Pfosten (in jeder Stellung erreichbar)
 // v465 (User): tiefer und flüssiger; Knie–Hüfte–Schulter bleiben eine Linie, die Hand gleitet nur zur Balance am Pfosten mit
 side('Sissy Squats', ['Sissy Squats'], QU, [], kfPose({ ankle: [118, 178], foot: 30, torso: -122, arm: hd(...SISSY_H, 1), T: [.4, 1.3, .3, 1.3],
   kf: [[0, { leg: [40, 150] }], [.5, { leg: [64, 124] }], [1, { leg: [88, 94] }]],
-  post: Q => { const R = { ...Q, torso: Q.leg[0] - 182 }, J = pose3({ ...R, arm: [90, 90] }); return { ...R, arm: hd(SISSY_H[0], J.sh[1] + 24, 1) }; } }), () => ({ back: rect(SISSY_H[0] + 1, 62, 6, 128, 'eq2') + rect(SISSY_H[0] - 8, GY - 4, 24, 4, 'eq') }));
+  post: Q => ({ ...Q, torso: Q.leg[0] - 182, arm: hd(...SISSY_H, 1) }) }), () => ({ back: rect(SISSY_H[0] + 1, 62, 6, 128, 'eq2') + rect(SISSY_H[0] - 8, GY - 4, 24, 4, 'eq') }));
 /* Maschinen mit Schlitten: die Füße stehen fest auf der Platte, Hüfte und Schultern laufen mit dem Polster die Schiene entlang (in Richtung des Rückens) */
 const sledKf = (hip0, dir, ank, frac = .96) => [[0, { hip: hip0 }], [1, { hip: slideTo(hip0, dir, ank, frac * LEG_L) }]];
 const HACK = { hip: [100, 130], torso: -112, leg: { to: [142, 166], bend: -1 }, foot: -22 }, hackD = d2(HACK.torso), hackB = d2(HACK.torso - 90), hackF = [-hackD[1], hackD[0]];
 const hackC = J => [J.hip[0] + hackD[0] * 26 + hackB[0] * 15, J.hip[1] + hackD[1] * 26 + hackB[1] * 15], HACK_C0 = hackC(pose3({ ...HACK, arm: [90, 90] }));
-const hackRail = c => ln2([c[0] - hackD[0] * 60 + hackB[0] * 8, c[1] - hackD[1] * 60 + hackB[1] * 8], [c[0] + hackD[0] * 96 + hackB[0] * 8, c[1] + hackD[1] * 96 + hackB[1] * 8], 'rail');
+// v466: Schiene bis zum Grundrahmen, Fußplatte steht auf demselben Rahmen
+const hackRail = c => { const b = [c[0] + hackB[0] * 8, c[1] + hackB[1] * 8], t = (GY - 4 - b[1]) / hackD[1], F = [b[0] + hackD[0] * t, GY - 4];
+  return ln2(F, [b[0] + hackD[0] * 96, b[1] + hackD[1] * 96], 'rail') + rect(F[0] - 6, GY - 5, 140 - F[0] + 6, 5, 'eq', 1.5) + rect(F[0] - 3, GY - 14, 6, 10, 'eq2'); };
 const hackArm = Q => { const J = pose3({ ...Q, arm: [90, 90] }); return { ...Q, arm: hd(J.sh[0] + hackF[0] * 9 - hackD[0] * 3, J.sh[1] + hackF[1] * 9 - hackD[1] * 3, -1) }; };
 const hackEq = (J, P) => { const c = hackC(J);
   return { back: hackRail(HACK_C0) + padR(c[0], c[1], 8, 76, P.torso + 90) + solePlate(J, P.foot) + rect(132, 176, 6, 14, 'eq2'), front: padR(J.sh[0] - 2, J.sh[1] - 8, 14, 7, P.torso + 90) }; };
@@ -1141,7 +1143,9 @@ side('Hackenschmidt rückwärts', ['Hackenschmidt rückwärts (Reverse Hack)'], 
   kfPose({ ...RHACK, arm: [90, 90], T: SQT, kf: sledKf(RHACK.hip, rhD, RHACK.leg.to),
     post: Q => { const J = pose3({ ...Q, arm: [90, 90] }); return { ...Q, arm: hd(J.sh[0] + rhF[0] * 13 + rhD[0] * 3, J.sh[1] + rhF[1] * 13 + rhD[1] * 3, 1) }; } }),
   (J, P) => { const p = rhPad(J), q = [RH_P0[0] + rhF[0] * 7, RH_P0[1] + rhF[1] * 7];
-    return { back: ln2([q[0] - rhD[0] * 34, q[1] - rhD[1] * 34], [q[0] + rhD[0] * 96, q[1] + rhD[1] * 96], 'rail') + solePlate(J, P.foot) + rect(140, 178, 6, 12, 'eq2'),
+    // v466 (User): Schiene bis zum Boden, Fußplatte auf dem Grundrahmen der Maschine (vorher frei stehend)
+    const tF = (GY - 4 - q[1]) / rhD[1], F = [q[0] + rhD[0] * tF, GY - 4];
+    return { back: ln2(F, [q[0] + rhD[0] * 96, q[1] + rhD[1] * 96], 'rail') + rect(F[0] - 6, GY - 5, 150 - F[0] + 6, 5, 'eq', 1.5) + rect(F[0] - 3, GY - 14, 6, 10, 'eq2') + solePlate(J, P.foot) + rect(139, 176, 7, 10, 'eq2'),
       front: padR(p[0], p[1], 8, 40, P.torso + 90) + padR(J.sh[0] + rhD[0] * 7, J.sh[1] + rhD[1] * 7, 14, 7, P.torso + 90) }; });
 // Pendulum: das Rückenpolster hängt an einem Pendelarm (Drehpunkt hinten oben) und schwingt auf einem Bogen
 const PEND = { hip: [102, 136], torso: -90, leg: { to: [146, 170], bend: -1 }, foot: -18 }, PEND_PIV = [-70, 96];
