@@ -7351,6 +7351,12 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 458, date: '2026-12-03', items: [
+    ['Bewegte Figuren, Teil 2 (Ziehen): Jetzt bewegen sich auch Klimmzüge, alle Rudervarianten (Kurzhantel, einarmig, T-Bar, brustgestützt, Kabel, Maschine, Band, umgekehrt), Rudern breit, Überzüge, Face Pulls, Reverse Flys und Reverse Butterfly.'],
+  ] },
+  { v: 457, date: '2026-12-03', items: [
+    ['Bankdrücken auf der Flachbank (Langhantel, Kurzhanteln, Multipresse) wird jetzt von der Seite gezeigt: Oben steht die Hantel mit gestreckten Armen über Schulter und Hals, dann sinkt sie auf die Brust. Von oben ließ sich das nicht richtig darstellen. An der Multipresse läuft die Stange senkrecht in der Führung.'],
+  ] },
   { v: 456, date: '2026-12-02', items: [
     ['Bewegte Figuren, Teil 1 (Drücken): Jetzt bewegen sich auch alle Varianten von Bankdrücken, Schräg- und Negativbank, Floor Press, Brustpresse, Fliegende, Butterfly, Crossover, Dips, Liegestütze, Schulterdrücken mit Kurzhanteln und an der Maschine sowie Landmine Press.'],
   ] },
