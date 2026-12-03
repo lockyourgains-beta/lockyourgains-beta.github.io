@@ -7351,6 +7351,16 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 460, date: '2026-12-03', items: [
+    ['Bewegte Figuren Rücken nachgebessert: Klimmzüge und Latziehen mit vollem Bewegungsweg und eigener Darstellung je Griff (breit, eng, Untergriff, Neutralgriff, einarmig). Klimmzüge mit Band, an der Maschine, mit Zusatzgewicht, Archer, einarmig, negativ von der Box, Schulterblatt-Klimmzüge und Muscle-ups haben jetzt eigene Bewegungen.'],
+    ['Rudern: jede Langhantel-Variante mit eigenem Oberkörperwinkel und Zugweg, breit mit hohen, abgespreizten Ellbogen, Pendlay jedes Mal vom Boden, Multipresse in der Führung. Kabel-, Maschinen- und T-Bar-Rudern je Griff verschieden, Maschinen immer mit Brustpolster, stehendes Kabelrudern mit waagerechtem Zug zum Bauch.'],
+    ['Eigene Bilder für T-Bar brustgestützt, Meadows Row, Seal Row, Kettlebell-Rudern, Überzüge an der Maschine, Ring-Rudern und Latziehen mit Band. Beim brustgestützten Kurzhantelrudern sind die Hanteln gedreht.'],
+  ] },
+  { v: 459, date: '2026-12-03', items: [
+    ['Bewegte Figuren Brust nachgebessert: Fliegende mit Kurzhanteln werden jetzt von der Seite mit der passenden Bank gezeigt (flach, schräg, negativ, Boden), die Arme schwingen ruhig im Bogen. Kabel-Fliegende an der Schrägbank mit Seilzug statt Kurzhanteln.'],
+    ['Schrägmaschine drückt jetzt schräg nach oben, die Negativmaschine nach vorn unten. Stehende Brustpresse am Kabel und mit Band von der Seite, Fliegende mit Band (Türanker) mit eigener Darstellung. Butterfly und Crossover von unten bewegen sich jetzt fließend.'],
+    ['Bankdrücken mit Kurzhanteln und auf der Negativbank mit weiter abgespreizten Ellbogen, an der Multipresse läuft die Stange über der Brustmitte. Dips mit Holmen am Barren, Ring-Dips und Dips an der geraden Stange mit eigener Bewegung, Stütz halten steht still.'],
+  ] },
   { v: 458, date: '2026-12-03', items: [
     ['Bewegte Figuren, Teil 2 (Ziehen): Jetzt bewegen sich auch Klimmzüge, alle Rudervarianten (Kurzhantel, einarmig, T-Bar, brustgestützt, Kabel, Maschine, Band, umgekehrt), Rudern breit, Überzüge, Face Pulls, Reverse Flys und Reverse Butterfly.'],
   ] },

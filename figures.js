@@ -50,23 +50,24 @@ function pose3(P) {
   if (arm2.to) arm2 = ik(sh, arm2.to, L2.upper, L2.fore + GRIP, arm2.bend);
   const knee = ad(hip, d2(leg[0]), L2.thigh), ankle = ad(knee, d2(leg[1]), L2.shin);
   const knee2 = ad(hip, d2(leg2[0]), L2.thigh), ankle2 = ad(knee2, d2(leg2[1]), L2.shin);
-  const el = ad(sh, d2(arm[0]), L2.upper), el2 = ad(sh, d2(arm2[0]), L2.upper);
+  // v459: Arm als [Oberarm, Unterarm, Verkürzung Oberarm, Verkürzung Unterarm] – verkürzt, wenn der Arm zur Kamera zeigt
+  const el = ad(sh, d2(arm[0]), L2.upper * (arm[2] || 1)), el2 = ad(sh, d2(arm2[0]), L2.upper * (arm2[2] || 1));
   return { hip, mid, sh, knee, ankle, knee2, ankle2, el, el2, leg, leg2, arm, arm2,
-    hand: ad(el, d2(arm[1]), L2.fore + GRIP), hand2: ad(el2, d2(arm2[1]), L2.fore + GRIP) };
+    hand: ad(el, d2(arm[1]), (L2.fore + GRIP) * (arm[3] || 1)), hand2: ad(el2, d2(arm2[1]), (L2.fore + GRIP) * (arm2[3] || 1)) };
 }
 const ROT = (name, ang) => name === 'torso' ? ang + 90 : name === 'foot' ? ang : ang - 90;
-const tf = (at, name, ang) => `translate(${f1(at[0])},${f1(at[1])}) rotate(${f1(ROT(name, ang))})`;
-function skinOf(name, at, ang) {
+const tf = (at, name, ang, k) => `translate(${f1(at[0])},${f1(at[1])}) rotate(${f1(ROT(name, ang))})` + (k && k !== 1 ? ` scale(1,${k.toFixed(3)})` : '');
+function skinOf(name, at, ang, k) {
   const S = SEG[name];
   const extra = S.head ? `<rect x="-4.5" y="-63" width="9" height="7" class="sk"/><circle cx="${S.head[0]}" cy="${S.head[1]}" r="${S.head[2]}" class="sk"/>`
     : S.hand ? `<ellipse cx="${S.hand[0]}" cy="${S.hand[1]}" rx="${S.hand[2]}" ry="${S.hand[3]}" class="sk"/>` : '';
-  return `<g transform="${tf(at, name, ang)}">${extra}<path class="sk" d="${S.skin}"/></g>`;
+  return `<g transform="${tf(at, name, ang, k)}">${extra}<path class="sk" d="${S.skin}"/></g>`;
 }
-function musOf(name, at, ang, m) {
+function musOf(name, at, ang, m, k) {
   const S = SEG[name], cls = k => m.p.includes(k) ? 'p' : m.s.includes(k) ? 's' : '';
   const shoulderSplit = ['schulter_vorne', 'schulter_hinten'].some(k => m.p.includes(k) || m.s.includes(k)) && !m.p.includes('schulter_seite');
   const ms = S.mus.filter(([k]) => !(k === 'schulter_seite' && shoulderSplit)).filter(([k]) => !(['schulter_vorne', 'schulter_hinten'].includes(k) && !shoulderSplit));
-  return ms.length ? `<g transform="${tf(at, name, ang)}">${ms.map(([k, d]) => `<path class="m ${cls(k)}" d="${d}"/>`).join('')}</g>` : '';
+  return ms.length ? `<g transform="${tf(at, name, ang, k)}">${ms.map(([k, d]) => `<path class="m ${cls(k)}" d="${d}"/>`).join('')}</g>` : '';
 }
 const jc = (p, r) => `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${r}" class="sk"/>`;
 function limbs(J, side, m, foot) {  // side '' = nah, '2' = fern
@@ -74,8 +75,8 @@ function limbs(J, side, m, foot) {  // side '' = nah, '2' = fern
   return {
     legSkin: skinOf('thigh', J.hip, leg[0]) + skinOf('shin', knee, leg[1]) + skinOf('foot', ankle, foot) + jc(knee, 5.2),
     legMus: musOf('thigh', J.hip, leg[0], m) + musOf('shin', knee, leg[1], m),
-    armSkin: skinOf('upper', J.sh, arm[0]) + skinOf('fore', el, arm[1]) + jc(el, 4.6),
-    armMus: musOf('upper', J.sh, arm[0], m) + musOf('fore', el, arm[1], m),
+    armSkin: skinOf('upper', J.sh, arm[0], arm[2]) + skinOf('fore', el, arm[1], arm[3]) + jc(el, 4.6),
+    armMus: musOf('upper', J.sh, arm[0], m, arm[2]) + musOf('fore', el, arm[1], m, arm[3]),
   };
 }
 const CLIP = '<clipPath id="tlo"><rect x="-40" y="-27" width="80" height="70"/></clipPath><clipPath id="tup"><rect x="-40" y="-120" width="80" height="95"/></clipPath>';
@@ -205,7 +206,7 @@ function fbFigure(P, m) {
     tor = `<g clip-path="url(#tnk)">${tor}</g><g transform="rotate(${-(P.headTilt || 0)} 50 29)"><rect x="45.5" y="20" width="9" height="11" class="sk"/><ellipse cx="50" cy="16" rx="${(9.5 * (.82 + .18 * k)).toFixed(2)}" ry="12" class="sk"/>${face}</g>`;
   }
   const up = tor + R.armG + mir(L.armG);
-  const body = R.legG + mir(L.legG) + (P.lean ? `<g transform="rotate(${P.lean} 50 111)">${tor}</g>` + R.legP + mir(L.legP) + `<g transform="rotate(${P.lean} 50 111)">${R.armG + mir(L.armG)}</g>` : tor + R.legP + mir(L.legP) + R.armG + mir(L.armG));
+  const body = R.legG + mir(L.legG) + (P.lean ? `<g transform="rotate(${P.lean} 50 111)">${tor}</g>` + R.legP + mir(L.legP) + `<g transform="rotate(${P.lean} 50 111)">${R.armG + mir(L.armG)}</g>` : P.armsBehind ? R.armG + mir(L.armG) + tor + R.legP + mir(L.legP) : tor + R.legP + mir(L.legP) + R.armG + mir(L.armG));  // v460: armsBehind = Hände vor dem Körper (Ansicht von hinten), Arme hinter den Rumpf
   const s = P.s || .82, rot = P.rot ? ` rotate(${P.rot} 50 111)` : '';
   return `<g transform="translate(${(P.at[0] - 50 * s).toFixed(1)},${(P.at[1] - 213.5 * s).toFixed(1)}) scale(${s})${rot}">${body}</g>`;
 }
@@ -277,6 +278,93 @@ const mat = (x0 = 14, x1 = 226) => rect(x0, GY - 3, x1 - x0, 3, 'mat', 1.5);
 // Drehpfeil um eine senkrechte Achse (flache Ellipse vor dem Körper), dir 1 = nach rechts
 const turnA = (cx, cy, rx, ry = rx * .32, dir = 1) => { const a = [cx - rx * dir, cy], b = [cx + rx * dir, cy];
   return `<path d="M${f1(a[0])},${f1(a[1])} A${rx},${ry} 0 0 ${dir > 0 ? 0 : 1} ${f1(b[0])},${f1(b[1])}" class="mv"/>` + arrowHead(b, [0, -1]); };
+
+/* v459: Arme, die sich zur Kamera hin bewegen (räumlich gerechnet, dann ins Bild projiziert) */
+// Seitenansicht, Fliegende: e = Hebewinkel des Arms in Grad (0 = seitlich waagerecht, 90 = senkrecht über der Brust), bend = Ellbogen leicht gebeugt.
+// Die Kamera schaut leicht von oben, und die Arme zeigen etwas Richtung Hüfte, damit der Arm im Bild nie ganz verschwindet.
+// Oben zeigen die Arme senkrecht nach oben (auch auf Schräg- und Negativbank), der gebeugte Unterarm schwingt dabei nicht über die Senkrechte hinaus.
+function flyArm(P, e, bend = 22) {
+  const t = d2(P.torso);
+  const v = a => { const s = Math.sin(r2(a)), c = Math.cos(r2(a)); return [-t[0] * .15 * c, -.94 * s + .34 * c - t[1] * .15 * c]; };
+  const vu = v(e), vf = v(Math.min(e + bend, 90));
+  return [deg(vu), deg(vf), Math.hypot(...vu), Math.hypot(...vf)];
+}
+// Front/Rücken: Ellbogen E und Hand H (Figur-Koordinaten der rechten Hälfte) → [Oberarm, Unterarm, Verkürzung Ober-/Unterarm] passend zu fbSide
+const FB_U0 = [FB_PIV.el[0] - FB_PIV.sh[0], FB_PIV.el[1] - FB_PIV.sh[1]], FB_F0 = [FB_HAND[0] - FB_PIV.el[0], FB_HAND[1] - FB_PIV.el[1]];
+const fbAng = v => Math.atan2(v[0], v[1]) * 180 / Math.PI;  // 0 = nach unten, positiv = nach außen
+function fbArmPts(E, H) {
+  const S = FB_PIV.sh, u = [E[0] - S[0], E[1] - S[1]], f = [H[0] - E[0], H[1] - E[1]];
+  const us = Math.max(.03, Math.sqrt(Math.max(0, u[0] ** 2 + u[1] ** 2 - FB_U0[0] ** 2)) / FB_U0[1]);
+  const fs = Math.max(.03, Math.sqrt(Math.max(0, f[0] ** 2 + f[1] ** 2 - FB_F0[0] ** 2)) / FB_F0[1]);
+  const a0 = fbAng(u) - fbAng([FB_U0[0], FB_U0[1] * us]), a1 = fbAng(f) - fbAng([FB_F0[0], FB_F0[1] * fs]) - a0;
+  return [a0, a1, us, fs];
+}
+// räumliche Richtungen (x = nach außen, y = nach unten, z = zur Kamera) für Ober- und Unterarm → Pose; die Tiefe z fällt bei der Projektion weg
+const FB_LU = Math.hypot(...FB_U0), FB_LF = Math.hypot(...FB_F0);
+const nrm3 = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+function fbArm3(du, df) {
+  const u = nrm3(du), f = nrm3(df), S = FB_PIV.sh, E = [S[0] + u[0] * FB_LU, S[1] + u[1] * FB_LU];
+  return fbArmPts(E, [E[0] + f[0] * FB_LF, E[1] + f[1] * FB_LF]);
+}
+const sph = (yaw, pitch) => { const y = r2(yaw), p = r2(pitch); return [Math.cos(p) * Math.cos(y), -Math.sin(p), Math.cos(p) * Math.sin(y)]; };  // yaw 0 = seitlich, 90 = nach vorn; pitch + = nach oben
+
+const lerp2 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+/* v460: Ziehen von hinten (Klimmzüge, Latzug): Arm räumlich gerechnet, der Ellbogen zeigt in Richtung pole (x nach außen, y nach unten, z zur Kamera) */
+function fbIK3(T, pole, hz = 0) {  // T = Hand in Figur-Koordinaten der rechten Hälfte, hz = Tiefe der Hand
+  const S = FB_PIV.sh, h = [T[0] - S[0], T[1] - S[1], hz], U = FB_LU, F = FB_LF;
+  const d0 = Math.hypot(...h), hh = h.map(x => x / d0), d = Math.max(Math.abs(U - F) + .01, Math.min(U + F - .01, d0));
+  const a = (U * U - F * F + d * d) / (2 * d), r = Math.sqrt(Math.max(0, U * U - a * a));
+  const pd = pole[0] * hh[0] + pole[1] * hh[1] + pole[2] * hh[2], po = nrm3(pole.map((x, i) => x - pd * hh[i]));
+  const E = hh.map((x, i) => x * a + po[i] * r), H = hh.map(x => x * d);
+  return fbArmPts([S[0] + E[0], S[1] + E[1]], [S[0] + H[0], S[1] + H[1]]);
+}
+// Höhe der Hand (Figur-Koordinaten), wenn der Arm zu frac gestreckt ist und die Hand bei x = gx liegt
+const fbReachY = (gx, frac = .97) => FB_PIV.sh[1] - Math.sqrt(Math.max(0, ((FB_LU + FB_LF) * frac) ** 2 - (gx - FB_PIV.sh[0]) ** 2));
+// Bildpunkt → Figur-Koordinaten (rechte Hälfte bzw. gespiegelte linke)
+const imgToFig = (I, at, s, left) => [50 + (left ? -1 : 1) * (I[0] - at[0]) / s, 213.5 + (I[1] - at[1]) / s];
+const lerpN = (a, b, u) => a + (b - a) * u;
+const POLE_OUT = [1, .45, -.25], POLE_FWD = [.25, 1, -.45];  // Ellbogen nach außen (Obergriff breit) bzw. nach vorn (Untergriff, eng)
+/* Hängen an fest stehenden Händen: P.HR/P.HL = Hände im Bild (null = Arm frei mit P.armR/P.armL), P.pu = { by, top, cx, cxTop, frac, path }.
+   u = 0 oben (Kinn über der Stange), u = 1 unten (Arme fast gestreckt). path (optional) = [[u, Höhe der Hand in Figur-Koordinaten], …] für Sonderabläufe. */
+function puAt(P, u) {
+  const s = P.s, pu = P.pu, cx = lerpN(pu.cxTop != null ? pu.cxTop : pu.cx, pu.cx, u), sh = P.shrug || 0;
+  const hands = [P.HR && [P.HR, false], P.HL && [P.HL, true]].filter(Boolean);
+  let fy;
+  if (pu.path) { const p = pu.path; let i = 0; while (i < p.length - 2 && u > p[i + 1][0]) i++; const [u0, y0] = p[i], [u1, y1] = p[i + 1]; fy = lerpN(y0, y1, Math.max(0, Math.min(1, (u - u0) / (u1 - u0)))); }
+  else { const g = Math.max(...hands.map(([H]) => Math.abs(H[0] - pu.cx) / s + 50)), yBot = fbReachY(g, pu.frac || .97); fy = lerpN(pu.top, yBot, u); }
+  // Körperhöhe so, dass die (erste) Hand genau an der Stange liegt
+  const cy = pu.by + (213.5 - fy + sh) * s, at = [cx, cy], Q = { ...P, at };
+  const pole = typeof P.pole === 'function' ? P.pole(u) : (P.pole || POLE_OUT);
+  for (const [H, left] of hands) { const f = imgToFig(H, at, s, left); Q[left ? 'armL' : 'armR'] = fbIK3([f[0], f[1] + sh], pole, P.hz != null ? P.hz : lerpN(-16, -6, u)); }
+  return Q;
+}
+// Latzug (sitzend/kniend, Körper fest): Hände bei gx, von oben (u = 1, fast gestreckt) zur Brust (u = 0, Höhe pull)
+function lpAt(P, u) {
+  const L = P.lp, Q = { ...P }, pole = L.pole || POLE_OUT, hz = lerpN(-24, -8, u);
+  Q.armR = fbIK3([L.gx, lerpN(L.pull, fbReachY(L.gx, .97), u)], pole, hz);
+  if (L.gxL != null) Q.armL = fbIK3([L.gxL, lerpN(L.pull, fbReachY(L.gxL, .97), u)], pole, hz);
+  return Q;
+}
+// kniend von hinten: Oberschenkel senkrecht, Unterschenkel zeigen zur Kamera (verkürzt); at so, dass die Knie auf dem Boden sind
+const KNEEL_LEG = [2, 0, 1, .2], kneelAt = (x, s) => [x, GY + (213.5 - (FB_PIV.knee[1] + 50 * .2)) * s - 2];
+
+/* v460: Rudern von der Seite – Hand vom Zugpunkt (u = 0, Standbild) zum Startpunkt (u = 1); k = Verkürzung des Oberarms beim Zug (abgespreizter Ellbogen) */
+function rowSolve(P, u) {
+  const R = P.row, Q = R.torso1 != null ? { ...P, torso: lerpN(P.torso, R.torso1, u), hip: R.hip1 ? lerp2(P.hip, R.hip1, u) : P.hip } : P;
+  const sh = pose3({ ...Q, arm: [90, 90] }).sh, shP = pose3({ ...P, arm: [90, 90] }).sh, to = typeof R.to === 'function' ? R.to(P, shP) : R.to;
+  const LA = L2.upper + L2.fore + GRIP;
+  const from = R.from === 'vert' ? [to[0], sh[1] + Math.sqrt(Math.max(0, (.97 * LA) ** 2 - (to[0] - sh[0]) ** 2))] : typeof R.from === 'function' ? R.from(Q, sh) : R.from;
+  const T = lerp2(to, from, u), k = lerpN(R.k || 1, 1, u);
+  const a = ik(sh, T, L2.upper * k, L2.fore + GRIP, R.bend || 1);
+  const out = { ...Q, arm: [a[0], a[1], k, 1] };
+  if (R.arm2 === 'same') out.arm2 = out.arm;
+  return out;
+}
+const rowPose = (base, row) => rowSolve({ ...base, row }, 0);
+const hangFrom = (Q, sh) => [sh[0] + 2, sh[1] + .97 * (L2.upper + L2.fore + GRIP)];  // Arm hängt senkrecht
+const fwdFrom = (dy, f = .95) => (Q, sh) => { const L = f * (L2.upper + L2.fore + GRIP); return [sh[0] + Math.sqrt(Math.max(0, L * L - dy * dy)), sh[1] + dy]; };  // nach vorn gestreckt
+// Punkt am Oberkörper: a = Abstand von der Schulter Richtung Hüfte, n = Abstand von der Rumpfachse zur Brustseite
+const torsoRel = (a, n) => (Q, sh) => { const t = d2(Q.torso), c = [-t[1], t[0]]; return [sh[0] - t[0] * a + c[0] * n, sh[1] - t[1] * a + c[1] * n]; };
 // ===== female.js =====
 /* v450 (User 2026-12-02): Frauenfigur. Ist im Profil „weiblich“ gewählt, werden alle Umrisse und Muskelflächen der Figuren
    (Seitenansicht SEG, Front/Rücken FB_SKIN + MMSEG, Drehpunkte FB_PIV/FB_HAND) nach einer typisch weiblichen Körperstatur umgeformt:
@@ -376,45 +464,94 @@ fb('Bankdrücken Flachbank, Multipresse (von oben)', [], ['brust'], ['schulter_v
 side('Bankdrücken enger Griff (seitlich)', ['Bankdrücken enger Griff'], ['trizeps'], ['brust', 'schulter_vorne'], { hip: [150, 137], ...SUP, leg: ft(190), arm: [28, -90] },
   J => ({ back: seat(74, 162, 150), front: pl(J.hand, 16) }));
 // v457 (User 2026-12-03): Flachbank von der Seite – oben die Stange über Schulter/Hals, unten auf der Brust (von oben war hoch/runter nicht erkennbar)
-const flat = (eqH, ex, n) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [150, 137], ...SUP, leg: ft(190), arm: [22, -90] },
+// v459 (User): Kurzhanteln mit weiter abgespreizten Ellbogen – von der Seite wirkt der Oberarm dann kürzer (zeigt zur Kamera), der Ellbogen bleibt unter der Schulter
+const flat = (eqH, ex, n, arm = [22, -90]) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [150, 137], ...SUP, leg: ft(190), arm },
   J => ({ back: seat(74, 162, 150), front: eqH(J) }));
 flat(J => pl(J.hand, 16), ['Bankdrücken Flachbank (Langhantel)'], 'Bankdrücken Flachbank, Langhantel');
-flat(J => dbEnd(J.hand, 8), ['Bankdrücken Flachbank (Kurzhantel)'], 'Bankdrücken Flachbank, Kurzhanteln');
-flat(J => rails(J.hand[0]) + pl(J.hand, 14), ['Bankdrücken Flachbank (Multipresse)'], 'Bankdrücken Flachbank, Multipresse');
-const incl = (eqH, ex, n) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [140, 138], torso: 215, farOff: [-2, -3], leg: ft(188), arm: [40, -95] },
+flat(J => dbEnd(J.hand, 8), ['Bankdrücken Flachbank (Kurzhantel)'], 'Bankdrücken Flachbank, Kurzhanteln', [60, -80, .6, 1]);
+// v459 (User): Multipresse – Figur samt Bank weiter unter die Führung, die Stange läuft über der Brustmitte statt über dem unteren Brustbereich
+flat(J => rails(J.hand[0]) + pl(J.hand, 14), ['Bankdrücken Flachbank (Multipresse)'], 'Bankdrücken Flachbank, Multipresse', hd(112, 118));
+const incl = (eqH, ex, n, arm = [40, -95]) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [140, 138], torso: 215, farOff: [-2, -3], leg: ft(188), arm },
   J => ({ back: padR(109.6, 136.2, 70, 8, 35) + rect(104, 150, 5, 40, 'eq2') + seat(120, 160, 151), front: eqH(J) }));
 incl(J => pl(J.hand, 16), ['Bankdrücken Schrägbank (Langhantel)'], 'Bankdrücken Schrägbank, Langhantel');
-incl(J => dbEnd(J.hand, 8), ['Bankdrücken Schrägbank (Kurzhantel)'], 'Bankdrücken Schrägbank, Kurzhanteln');
+incl(J => dbEnd(J.hand, 8), ['Bankdrücken Schrägbank (Kurzhantel)'], 'Bankdrücken Schrägbank, Kurzhanteln', [55, -70, .6, 1]);
 incl(J => rails(J.hand[0]) + pl(J.hand, 14), ['Bankdrücken Schrägbank (Multipresse)'], 'Bankdrücken Schrägbank, Multipresse');
-const decl = (eqH, ex, n) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [150, 124], torso: 160, farOff: [-2, -3], leg: { to: [172, 160], bend: -1 }, arm: [5, -90] },
+const decl = (eqH, ex, n, arm) => side(n, ex, ['brust'], ['schulter_vorne', 'trizeps'], { hip: [150, 124], torso: 160, farOff: [-2, -3], leg: { to: [172, 160], bend: -1 }, arm },
   J => ({ back: padR(131, 148, 78, 8, -20) + rect(100, 158, 5, 32, 'eq2') + rect(150, 145, 5, 45, 'eq2') + `<circle cx="178" cy="152" r="6" class="pad"/>` + rect(176, 152, 4, 38, 'eq2'), front: eqH(J) }));
-decl(J => pl(J.hand, 16), ['Bankdrücken Negativbank (Langhantel)'], 'Bankdrücken Negativbank, Langhantel');
-decl(J => dbEnd(J.hand, 8), ['Bankdrücken Negativbank (Kurzhantel)'], 'Bankdrücken Negativbank, Kurzhanteln');
+decl(J => pl(J.hand, 16), ['Bankdrücken Negativbank (Langhantel)'], 'Bankdrücken Negativbank, Langhantel', [50, -90, .8, 1]);
+decl(J => dbEnd(J.hand, 8), ['Bankdrücken Negativbank (Kurzhantel)'], 'Bankdrücken Negativbank, Kurzhanteln', [55, -80, .6, 1]);
 side('Floor Press', ['Bankdrücken Floor Press', 'Floor Press Kurzhantel'], ['brust'], ['trizeps', 'schulter_vorne'], { hip: [150, 177], ...SUP, leg: ft(182), arm: [12, -90] }, J => ({ front: pl(J.hand, 16) }));
-side('Brustpresse Maschine', ['Brustpresse Maschine', 'Brustpresse Maschine eng', 'Brustpresse Maschine breit', 'Brustpresse Maschine einarmig', 'Brustpresse Maschine Negativ', 'Bankdrücken Schrägmaschine'],
+side('Brustpresse Maschine', ['Brustpresse Maschine', 'Brustpresse Maschine eng', 'Brustpresse Maschine breit', 'Brustpresse Maschine einarmig'],
   ['brust'], ['schulter_vorne', 'trizeps'], { hip: [114, 138], torso: -97, leg: ft(152), arm: hd(150, 94) },
   J => ({ back: tower(70) + padR(96, 112, 8, 62, -7) + seat(96, 136, 150) + ln2([84, 24], [100, 24], 'lever'), front: ln2([100, 24], J.hand, 'lever') + grip(J.hand, 4) }));
-fb('Brustpresse Kabelzug stehend', ['Brustpresse Kabelzug stehend'], ['brust'], ['schulter_vorne', 'trizeps'], { view: 'front', at: [120, 190], s: .72, armR: [74, -58, .8, .5], legR: [5, 0] },
-  J => ({ back: tower(8) + tower(223) + pulley([20, 66]) + pulley([220, 66]), front: ln2([20, 66], J.handL) + ln2([220, 66], J.handR) + grip(J.handR, 3.5) + grip(J.handL, 3.5) }));
-fb('Brustpresse und Fliegende mit Band', ['Brustpresse Band', 'Fliegende Band (Türanker)'], ['brust'], ['schulter_vorne', 'trizeps'], { view: 'front', at: [120, 190], s: .72, armR: [74, -58, .8, .5], legR: [5, 0] },
-  J => ({ back: rect(10, 10, 8, 180, 'wall') + rect(222, 10, 8, 180, 'wall'), front: band([18, 66], J.handL) + band([222, 66], J.handR) + grip(J.handR, 3) + grip(J.handL, 3) }));
-side('Dips', ['Dips (Brust)', 'Dips (Trizeps)', 'Ring-Dips', 'Dips an der geraden Stange (Straight Bar Dips)', 'Dips assistiert (Maschine)', 'Dips Maschine', 'Stütz halten'],
-  ['brust'], ['trizeps', 'schulter_vorne'], { hip: [118, 92], torso: -66, leg: [100, 165], arm: hd(130, 76), foot: 70 }, J => ({ back: dipBar([130, 76]), front: '' }));
+// v459 (User): Schräg- und Negativmaschine eigene Szenen – die Griffe laufen in einer schrägen Führung (schräg: mehr nach oben als nach vorn, negativ: nach vorn unten)
+const guide = (a, b) => { const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d), e = [d[0] / l, d[1] / l], n = [-e[1] * 4, e[0] * 4], p = [a[0] - e[0] * 14, a[1] - e[1] * 14], q = [b[0] + e[0] * 14, b[1] + e[1] * 14];
+  return ln2([p[0] + n[0], p[1] + n[1]], [q[0] + n[0], q[1] + n[1]], 'rail') + ln2([p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], 'rail'); };
+const MACH_IN = { hip: [114, 138], leg: ft(152) };
+// Start an der Brust, Ende mit fast gestreckten Armen (95 % der Armlänge)
+const INC_A = [118, 80], INC_B = [133.6, 44.2], DEC_A = [132, 100], DEC_B = [159.7, 112.9];
+side('Brustpresse Schrägmaschine', ['Bankdrücken Schrägmaschine'], ['brust'], ['schulter_vorne', 'trizeps'], { ...MACH_IN, torso: -110, arm: hd(...INC_A) },
+  J => ({ back: tower(60) + padR(90, 110, 8, 62, -20) + seat(96, 136, 150) + guide(INC_A, INC_B), front: rect(J.hand[0] - 2, J.hand[1] - 7, 4, 14, 'eq', 2) }));
+side('Brustpresse Maschine Negativ', ['Brustpresse Maschine Negativ'], ['brust'], ['schulter_vorne', 'trizeps'], { ...MACH_IN, torso: -97, arm: hd(...DEC_A) },
+  J => ({ back: tower(70) + padR(96, 112, 8, 62, -7) + seat(96, 136, 150) + guide(DEC_A, DEC_B), front: rect(J.hand[0] - 2, J.hand[1] - 7, 4, 14, 'eq', 2) }));
+// v459 (User): stehende Brustpresse am Kabel und mit Band von der Seite – Schrittstellung, Zug kommt von hinten
+const STAND_PRESS = { hip: [104, 102], torso: -80, leg: ft(130), leg2: ft(76, -1), arm: hd(128, 60), foot: 0 };
+side('Brustpresse Kabelzug stehend', ['Brustpresse Kabelzug stehend'], ['brust'], ['schulter_vorne', 'trizeps'], STAND_PRESS,
+  J => ({ back: tower(18) + pulley([30, 60]), front: ln2([30, 60], J.hand) + grip(J.hand, 3.5) }));
+side('Brustpresse Band', ['Brustpresse Band'], ['brust'], ['schulter_vorne', 'trizeps'], STAND_PRESS,
+  J => ({ back: rect(8, 6, 14, GY - 6, 'wall') + rect(20, 56, 4, 8, 'eq', 1), front: band([24, 60], J.hand) + grip(J.hand, 3) }));
+// v459 (User): Fliegende mit Band (Türanker) von vorn: Rücken zur Tür, Anker in Brusthöhe hinter dem Körper, Arme fast gestreckt in Schulterhöhe nach vorn zusammen
+const BAND_FLY = (yaw) => fbArm3(sph(yaw, -4), sph(yaw + 16, 0));
+fb('Fliegende Band (Türanker)', ['Fliegende Band (Türanker)'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: BAND_FLY(-6), legR: [5, 0] },
+  J => ({ back: rect(84, 22, 72, GY - 22, 'wall') + rect(84, 22, 72, 4, 'eq3') + rect(117, 80, 6, 6, 'eq', 1) + band([120, 83], J.handL) + band([120, 83], J.handR), front: grip(J.handR, 3) + grip(J.handL, 3) }));
+// v459 (User): Barren mit Holmen (die Holme laufen in Blickrichtung, von der Seite also waagerecht); Ringe und gerade Stange eigene Szenen mit eigener Bewegung
+const parBars = (x, y) => rect(x - 36, y - 1, 66, 5, 'eq2', 2) + rect(x - 34, y + 3, 5, GY - y - 3, 'eq2') + rect(x + 23, y + 3, 5, GY - y - 3, 'eq2') + rect(x - 42, GY - 4, 76, 4, 'eq');
+const DIP = { hip: [118, 92], torso: -66, leg: [100, 165], arm: hd(130, 76), foot: 70 };
+side('Dips', ['Dips (Brust)', 'Dips (Trizeps)', 'Dips assistiert (Maschine)', 'Dips Maschine'],
+  ['brust'], ['trizeps', 'schulter_vorne'], DIP, J => ({ back: parBars(130, 76), front: '' }));
+// Stütz halten: Halteübung oben, ohne Bewegung
+side('Stütz halten', ['Stütz halten'], ['brust'], ['trizeps', 'schulter_vorne'], { ...DIP, hip: [117, 70], torso: -75 }, J => ({ back: parBars(130, 76), front: '' }));
+// Ringe: hängen an Gurten, unten tiefer (Schultern auf Höhe der Ringe), Oberkörper aufrechter
+const RING = [128, 86], ringP = (sh, torso) => [sh[0] - 52 * Math.cos(r2(torso)), sh[1] - 52 * Math.sin(r2(torso))];
+const ringG = p => ln2([p[0], 0], [p[0], p[1] - 6], 'cab') + `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="6" class="kbh"/>`;
+const RING_DOWN = { hip: ringP([122, 80], -70), torso: -70, leg: [105, 170], arm: hd(...RING), foot: 70 };
+side('Ring-Dips', ['Ring-Dips'], ['brust'], ['trizeps', 'schulter_vorne'], RING_DOWN, J => ({ back: ringG(J.hand), front: '' }));
+// gerade Stange: Stange quer vor dem Körper (von der Seite nur das Stangenende), unten kippt der Oberkörper über die Stange, die Beine gehen nach vorn
+const SBAR = [136, 80];
+const SBAR_DOWN = { hip: ringP([120, 58], -45), torso: -45, leg: [60, 120], arm: hd(...SBAR, 1), foot: 40 };
+side('Dips an der geraden Stange', ['Dips an der geraden Stange (Straight Bar Dips)'], ['brust'], ['trizeps', 'schulter_vorne'], SBAR_DOWN, () => ({ back: dipBar(SBAR) }));
 side('Liegestütze', ['Liegestütze', 'Liegestütze eng', 'Diamant-Liegestütze', 'Archer-Liegestütze', 'Pseudo-Planche-Liegestütze', 'Einarmige Liegestütze', 'Klatsch-Liegestütze'],
   ['brust'], ['trizeps', 'schulter_vorne', 'bauch'], { hip: [108, 158], torso: -10, leg: [168, 170], arm: hd(160, 186), foot: 95 }, () => ({}));
 side('Liegestütze erhöht', ['Liegestütze erhöht'], ['brust'], ['trizeps', 'schulter_vorne'], { hip: [100, 150], torso: -25, leg: [160, 162], arm: hd(150, 152), foot: 95 }, () => ({ back: box(138, 152, 40) }));
 side('Liegestütze auf Knien', ['Liegestütze auf Knien'], ['brust'], ['trizeps', 'schulter_vorne'], { hip: [112, 162], torso: -10, leg: [152, 192], arm: hd(162, 186), foot: 180 }, () => ({}));
 side('Liegestütze Füße erhöht', ['Liegestütze Füße erhöht'], ['brust'], ['schulter_vorne', 'trizeps'], { hip: [104.6, 120], torso: 5.5, leg: [185.5, 185.5], foot: 100, arm: hd(156, 186) }, () => ({ back: box(2, 121, 40) }));
 // Front und von oben
-fb('Fliegende (von oben)', ['Fliegende Flachbank (Kurzhantel)', 'Fliegende Schrägbank (Kurzhantel)', 'Fliegende Negativbank (Kurzhantel)', 'Fliegende am Boden (Kurzhantel)', 'Kabelzug Fliegende Schrägbank'],
-  ['brust'], ['schulter_vorne'], { view: 'front', at: [128, 162], s: .6, rot: -90, armR: [84, 14], legR: [2, 0], noGround: true },
+// v459 (User): Fliegende von der Seite mit der jeweiligen Bank (vorher alle gleich von oben); Arme fast gestreckt im Bogen, unten seitlich am Körper, oben über der Brust
+fb('Fliegende (von oben)', [], ['brust'], ['schulter_vorne'], { view: 'front', at: [128, 162], s: .6, rot: -90, armR: [84, 14], legR: [2, 0], noGround: true },
   J => ({ back: rect(64, 90, 96, 22, 'pad', 4), front: fbDb(J.handR, 7) + fbDb(J.handL, 7) }));
-fb('Butterfly Maschine', ['Butterfly Maschine'], ['brust'], ['schulter_vorne'], { view: 'front', seated: true, at: [120, 211], s: .7, armR: [90, 88], legR: [6, -6] },
+const FLY_E0 = -15, FLY_E1 = 88;
+const flyDb = (J, P) => rot(dbLong(J.hand, .7), J.hand[0], J.hand[1], P.torso - 180);
+const flyScene = (n, ex, base, back, e0 = FLY_E0, eqF = flyDb) => { const P = { ...base, flyE: [e0, FLY_E1] }; P.arm = flyArm(P, e0); side(n, ex, ['brust'], ['schulter_vorne'], P, (J, Q) => ({ back: back(J, Q), front: eqF(J, Q) })); };
+flyScene('Fliegende Flachbank', ['Fliegende Flachbank (Kurzhantel)'], { hip: [150, 137], ...SUP, leg: ft(190) }, () => seat(74, 162, 150));
+flyScene('Fliegende Schrägbank', ['Fliegende Schrägbank (Kurzhantel)'], { hip: [140, 138], torso: 215, farOff: [-2, -3], leg: ft(188) },
+  () => padR(109.6, 136.2, 70, 8, 35) + rect(104, 150, 5, 40, 'eq2') + seat(120, 160, 151));
+flyScene('Fliegende Negativbank', ['Fliegende Negativbank (Kurzhantel)'], { hip: [150, 124], torso: 160, farOff: [-2, -3], leg: { to: [172, 160], bend: -1 } },
+  () => padR(131, 148, 78, 8, -20) + rect(100, 158, 5, 32, 'eq2') + rect(150, 145, 5, 45, 'eq2') + `<circle cx="178" cy="152" r="6" class="pad"/>` + rect(176, 152, 4, 38, 'eq2'));
+flyScene('Fliegende am Boden', ['Fliegende am Boden (Kurzhantel)'], { hip: [150, 177], ...SUP, leg: ft(182) }, () => '', 0);
+// Kabel an der Schrägbank: Seilzug unten neben der Bank (Turm dahinter), Griffe statt Kurzhanteln
+flyScene('Kabelzug Fliegende Schrägbank', ['Kabelzug Fliegende Schrägbank'], { hip: [140, 138], torso: 215, farOff: [-2, -3], leg: ft(188) },
+  J => tower(J.sh[0] + 26, 7) + pulley([J.sh[0] + 29.5, 176]) + padR(109.6, 136.2, 70, 8, 35) + rect(104, 150, 5, 40, 'eq2') + seat(120, 160, 151), FLY_E0,
+  J => ln2([J.sh[0] + 29.5, 176], J.hand) + grip(J.hand, 3.5));
+// v459 (User): Butterfly – Ellbogen auf Schulterhöhe, Unterarme senkrecht; die Oberarme schwenken nach vorn zusammen (räumlich gerechnet, siehe fbArm3)
+const PEC = yaw => fbArm3(sph(yaw, 0), [0, -1, 0]);
+fb('Butterfly Maschine', ['Butterfly Maschine'], ['brust'], ['schulter_vorne'], { view: 'front', seated: true, at: [120, 211], s: .7, armR: PEC(-8), legR: [6, -6] },
   J => ({ back: rect(48, 20, 8, 170, 'eq2') + rect(184, 20, 8, 170, 'eq2') + rect(48, 20, 144, 7, 'eq2') + rect(104, 40, 32, 100, 'pad', 4) + rect(96, 136, 48, 9, 'pad', 3) + rect(117, 145, 6, 45, 'eq2'),
     front: padR((J.handR[0] + J.elR[0]) / 2, (J.handR[1] + J.elR[1]) / 2, 9, 34, 0) + padR((J.handL[0] + J.elL[0]) / 2, (J.handL[1] + J.elL[1]) / 2, 9, 34, 0) }));
 fb('Kabelzug Crossover', ['Kabelzug Crossover', 'Kabelzug Crossover von oben', 'Butterfly Kabelzug'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: [22, -78], legR: [5, 0] },
   J => ({ back: tower(8) + tower(223) + pulley([20, 22]) + pulley([220, 22]), front: ln2([20, 22], J.handL) + ln2([220, 22], J.handR) + grip(J.handR) + grip(J.handL) }));
-fb('Kabelzug Crossover von unten', ['Kabelzug Crossover von unten'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: [42, 26, .9, .9], legR: [5, 0] },
+// v459 (User): Crossover von unten – fast gestreckte Arme von unten seitlich in einem Bogen nach vorn oben bis vor die obere Brust
+const CXU = u => { const yaw = -10 + 108 * u, pitch = -55 + 57 * u; return fbArm3(sph(yaw, pitch), sph(yaw + 12, pitch + 10)); };
+fb('Kabelzug Crossover von unten', ['Kabelzug Crossover von unten'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: CXU(0), legR: [5, 0] },
   J => ({ back: tower(8) + tower(223) + pulley([20, 176]), front: pulley([220, 176]) + ln2([20, 176], J.handL) + ln2([220, 176], J.handR) + grip(J.handR) + grip(J.handL) }));
 // ---------- Schultern (vorn/hinten) ----------
 fb('Seitheben, Kurzhanteln', ['Seitheben Kurzhantel', 'Seitheben Kurzhantel sitzend', 'Seitheben liegend (Schrägbank)', 'Y-Raises', 'Seitheben Maschine'], ['schulter_seite'], ['trapez', 'schulter_vorne'],
@@ -434,50 +571,174 @@ fb('Shrugs, Langhantel', ['Shrugs Langhantel'], ['trapez'], ['unterarme'], { vie
 // ===== scB.js =====
 // ---------- Rücken (Latissimus) ----------
 const BK = ['lat'], BKs = ['bizeps', 'schulter_hinten', 'trapez'];
-fb('Klimmzüge', ['Klimmzüge', 'Klimmzüge breit', 'Klimmzüge enger Griff', 'Klimmzüge Neutralgriff', 'Klimmzüge Untergriff (Chin-ups)', 'Klimmzüge mit Zusatzgewicht', 'Klimmzüge assistiert (Maschine)', 'Klimmzüge mit Band (unterstützt)', 'Archer-Klimmzüge', 'Einarmige Klimmzüge', 'Negative Klimmzüge', 'Schulterblatt-Klimmzüge (Scapula Pulls)', 'Muscle-ups'],
-  BK, BKs, { view: 'back', at: [120, 176], s: .66, armR: [104, 76], legR: [2, 0] }, J => ({ back: rect(26, 0, 6, 190, 'eq2') + rect(208, 0, 6, 190, 'eq2') + rect(26, J.handR[1] - 3, 188, 5, 'eq2') }));
-fb('Latziehen', ['Latziehen breit', 'Latziehen mittelbreit', 'Latziehen eng (V-Griff)', 'Latziehen Untergriff', 'Latziehen Neutralgriff', 'Latziehen einarmig', 'Latziehen kniend (Kabelzug)', 'Latziehen Maschine', 'Latziehen Maschine einarmig', 'Latziehen Band (Türanker)'],
-  BK, BKs, { view: 'back', seated: true, at: [120, 211], s: .66, armR: [108, 72], legR: [6, -6] },
-  J => ({ back: rect(116, 0, 8, 190, 'eq2') + rect(92, 140, 56, 9, 'pad', 3) + rect(98, 118, 44, 8, 'pad', 4), front: ln2([120, 0], [120, J.handR[1]]) + rect(J.handL[0] - 18, J.handR[1] - 2, J.handR[0] - J.handL[0] + 36, 4, 'eq', 2) }));
+/* v460 (User 2026-12-03): Klimmzüge von hinten – Hände bleiben fest an der Stange (Höhe PU_BY), oben Kinn über der Stange, unten Arme fast gestreckt
+   (etwa doppelter Weg wie vorher); jede Griffvariante mit eigener Griffbreite und Ellbogenrichtung (breit nach außen, Untergriff/eng nach vorn) */
+const PU_BY = 22, PU_S = .66, puX = (gx, cx = 120, s = PU_S) => cx + (gx - 50) * s, puXL = (gx, cx = 120, s = PU_S) => cx - (gx - 50) * s;
+const puFrame = rect(26, 0, 6, 190, 'eq2') + rect(208, 0, 6, 190, 'eq2') + rect(26, PU_BY - 3, 188, 5, 'eq2');
+const puBase = (gx, o = {}) => ({ view: 'back', armsBehind: true, s: PU_S, legR: [2, 0], HR: [puX(gx), PU_BY], HL: [puXL(gx), PU_BY], pole: POLE_OUT, pu: { by: PU_BY, top: 28, cx: 120 }, ...o });
+const puScene = (n, ex, P0, eq = () => ({}), frame = puFrame) => { const P = (P0.puAt || puAt)(P0, 0); fb(n, ex, BK, BKs, P, (J, Q) => { const e = eq(J, Q); return { back: frame + (e.back || ''), front: e.front || '' }; }); };
+puScene('Klimmzüge', ['Klimmzüge'], puBase(100));
+puScene('Klimmzüge breit', ['Klimmzüge breit'], puBase(122));
+puScene('Klimmzüge eng', ['Klimmzüge enger Griff'], puBase(60, { pole: POLE_FWD, pu: { by: PU_BY, top: 32, cx: 120 } }));
+puScene('Klimmzüge Untergriff', ['Klimmzüge Untergriff (Chin-ups)'], puBase(72, { pole: POLE_FWD, pu: { by: PU_BY, top: 34, cx: 120 } }));
+// Neutralgriff: parallele Griffe quer zur Stange (von hinten nur die Stirnseite)
+puScene('Klimmzüge Neutralgriff', ['Klimmzüge Neutralgriff'], puBase(74, { pole: [.6, .8, -.6], pu: { by: PU_BY, top: 32, cx: 120 } }),
+  () => ({ front: rect(puX(74) - 3.5, PU_BY - 6, 7, 11, 'eq', 2) + rect(puXL(74) - 3.5, PU_BY - 6, 7, 11, 'eq', 2) }));
+// Zusatzgewicht: Gürtel mit Kette, Scheibe hängt zwischen den Beinen
+puScene('Klimmzüge mit Zusatzgewicht', ['Klimmzüge mit Zusatzgewicht'], puBase(100),
+  J => ({ front: rect(J.hip[0] - 15, J.hip[1] - 14, 30, 4, 'eq', 2) + ln2([J.hip[0], J.hip[1] - 10], [J.hip[0], J.hip[1] + 22], 'cab') + pl([J.hip[0], J.hip[1] + 32], 10) }));
+// Band: über die Stange gelegt, Schlaufe unter den gebeugten Knien (Unterschenkel zeigen nach hinten zur Kamera)
+puScene('Klimmzüge mit Band', ['Klimmzüge mit Band (unterstützt)'], puBase(100, { legR: [2, 0, 1, .3] }),
+  J => ({ back: band([114, PU_BY], [J.kneeL[0], J.kneeL[1] + 4]) + band([126, PU_BY], [J.kneeR[0], J.kneeR[1] + 4]), front: band([J.kneeL[0] - 2, J.kneeL[1] + 5], [J.kneeR[0] + 2, J.kneeR[1] + 5]) }));
+// Maschine: kniend auf einem Polster, das mitfährt (Gegengewicht)
+puScene('Klimmzüge assistiert', ['Klimmzüge assistiert (Maschine)'], puBase(76, { legR: [2, 0, 1, .2], pole: [.6, .8, -.6], pu: { by: PU_BY, top: 32, cx: 120 } }),
+  J => ({ back: rect(116, J.kneeR[1] + 5, 8, GY - J.kneeR[1] - 5, 'eq2'), front: rect(J.kneeL[0] - 9, J.kneeR[1] + 1, J.kneeR[0] - J.kneeL[0] + 18, 6, 'pad', 3)
+    + rect(puX(76) - 3.5, PU_BY - 6, 7, 11, 'eq', 2) + rect(puXL(76) - 3.5, PU_BY - 6, 7, 11, 'eq', 2) }));
+// Archer: weiter Griff, oben ist der Körper bei der rechten Hand, der linke Arm liegt gestreckt an der Stange
+puScene('Archer-Klimmzüge', ['Archer-Klimmzüge'], puBase(124, { pu: { by: PU_BY, top: 30, cx: 120, cxTop: 142 } }));
+// einarmig: rechte Hand über dem Kopf, linker Arm hängt locker
+puScene('Einarmige Klimmzüge', ['Einarmige Klimmzüge'], puBase(58, { HL: null, armL: [8, 10], pole: POLE_FWD, pu: { by: PU_BY, top: 30, cx: 120 } }));
+// Negative: oben auf der Box (Füße stehen auf ihr), dann langsam ablassen; die Knie beugen sich, damit die Füße über der Box bleiben
+const NEG_BOX = puAt(puBase(100), 0).at[1] - 213.5 * PU_S + 210 * PU_S + 1;
+const negAt = (P, u) => { const Q = puAt(P, u), foot = Q.at[1] - 213.5 * PU_S + 210 * PU_S, ss = Math.max(.15, Math.min(1, 1 - (foot - NEG_BOX + 1) / (50 * PU_S))); return { ...Q, legR: [2, 0, 1, ss] }; };
+puScene('Negative Klimmzüge', ['Negative Klimmzüge'], puBase(100, { puAt: negAt, st: 0, T: [.6, 2.8, .3, .9] }),
+  () => ({ back: rect(96, NEG_BOX, 48, GY - NEG_BOX, 'eq2', 2) + rect(96, NEG_BOX, 48, 4, 'pad', 2) }));
+// Schulterblatt-Klimmzüge: Arme bleiben gestreckt, nur die Schultern ziehen nach unten (Körper hebt sich ein Stück)
+const scapAt = (P, u) => puAt({ ...P, shrug: 7 * u }, 0);
+puScene('Schulterblatt-Klimmzüge', ['Schulterblatt-Klimmzüge (Scapula Pulls)'], puBase(100, { puAt: scapAt, pu: { by: PU_BY, top: fbReachY(100, .99), cx: 120 }, T: [.4, .6, .5, .7] }));
+// Muscle-up: kleiner, Stange tiefer; Ablauf hängen → Brust an die Stange → über die Stange → Stütz mit gestreckten Armen
+const MU_S = .48, MU_BY = 68;
+const muPole = u => u > .5 ? POLE_OUT : u < .3 ? [.5, -.5, 1] : POLE_OUT.map((x, i) => lerpN([.5, -.5, 1][i], x, (u - .3) / .2));
+puScene('Muscle-ups', ['Muscle-ups'], { view: 'back', armsBehind: true, s: MU_S, legR: [2, 0], HR: [puX(92, 120, MU_S), MU_BY], HL: [puXL(92, 120, MU_S), MU_BY], pole: muPole, hz: 0,
+  pu: { by: MU_BY, cx: 120, path: [[0, FB_PIV.sh[1] + 82], [.22, 66], [.5, 38], [1, fbReachY(92, .97)]] }, T: [.4, 1.5, .4, 1.3] },
+  undefined, rect(26, 0, 6, 190, 'eq2') + rect(208, 0, 6, 190, 'eq2') + rect(26, MU_BY - 3, 188, 5, 'eq2'));
+/* Latzug (sitzend von hinten, Körper fest): Stange bzw. Griffe von oben (Arme fast gestreckt) bis zur oberen Brust */
+const LP_SEAT = { view: 'back', armsBehind: true, seated: true, at: [120, 211], s: .66, legR: [6, -6] };
+const lpScene = (n, ex, P0, eq, base = LP_SEAT) => { const P = lpAt({ ...base, ...P0 }, 0); fb(n, ex, BK, BKs, P, eq); };
+const lpBack = rect(116, 0, 8, 190, 'eq2') + rect(92, 140, 56, 9, 'pad', 3) + rect(98, 118, 44, 8, 'pad', 4);
+const lpBar = (J, over = 18) => ln2([120, 0], [120, J.handR[1]]) + rect(J.handL[0] - over, J.handR[1] - 2, J.handR[0] - J.handL[0] + 2 * over, 4, 'eq', 2);
+lpScene('Latziehen', ['Latziehen breit'], { lp: { gx: 120, gxL: 120, pull: 50 } }, J => ({ back: lpBack + lpBar(J) }));
+lpScene('Latziehen mittelbreit', ['Latziehen mittelbreit'], { lp: { gx: 102, gxL: 102, pull: 50 } }, J => ({ back: lpBack + lpBar(J) }));
+lpScene('Latziehen Untergriff', ['Latziehen Untergriff'], { lp: { gx: 74, gxL: 74, pull: 56, pole: POLE_FWD } }, J => ({ back: lpBack + lpBar(J, 22) }));
+// V-Griff: beide Hände eng an einem Dreiecksgriff
+const vGrip = J => { const top = [120, J.handR[1] - 12]; return ln2([120, 0], top) + ln2(top, J.handR, 'barS') + ln2(top, J.handL, 'barS') + ln2(J.handL, J.handR, 'barS'); };
+lpScene('Latziehen eng (V-Griff)', ['Latziehen eng (V-Griff)'], { lp: { gx: 57, gxL: 57, pull: 62, pole: POLE_FWD } }, J => ({ back: lpBack + vGrip(J) }));
+// Neutralgriff: breiter Griff mit parallelen Handgriffen
+lpScene('Latziehen Neutralgriff', ['Latziehen Neutralgriff'], { lp: { gx: 84, gxL: 84, pull: 54, pole: [.6, .8, -.6] } },
+  J => ({ back: lpBack + lpBar(J, 10) + rect(J.handR[0] - 3, J.handR[1] - 6, 6, 12, 'eq', 2) + rect(J.handL[0] - 3, J.handL[1] - 6, 6, 12, 'eq', 2) }));
+// einarmig: ein Griff, der andere Arm liegt auf dem Oberschenkel
+lpScene('Latziehen einarmig', ['Latziehen einarmig'], { lp: { gx: 66, pull: 54, pole: POLE_FWD }, armL: [6, 12] }, J => ({ back: lpBack + ln2([120, 0], J.handR) + grip(J.handR, 3.5) }));
+// Maschine: zwei Hebel kommen von oben hinten, jede Hand hat ihren Griff
+const lever2 = (J, one) => ln2([150, 4], J.handR, 'lever') + (one ? '' : ln2([90, 4], J.handL, 'lever')) + `<circle cx="150" cy="4" r="5" class="eq"/>` + (one ? '' : `<circle cx="90" cy="4" r="5" class="eq"/>`);
+lpScene('Latziehen Maschine', ['Latziehen Maschine'], { lp: { gx: 106, gxL: 106, pull: 52 } }, J => ({ back: lpBack + rect(84, 0, 72, 6, 'eq2') + lever2(J) + grip(J.handR, 4) + grip(J.handL, 4) }));
+lpScene('Latziehen Maschine einarmig', ['Latziehen Maschine einarmig'], { lp: { gx: 100, pull: 52 }, armL: [6, 12] }, J => ({ back: lpBack + rect(84, 0, 72, 6, 'eq2') + lever2(J, true) + grip(J.handR, 4) }));
+// kniend: am Kabelturm bzw. mit Band an der Tür (Anker oben)
+const LP_KNEEL = { view: 'back', armsBehind: true, at: kneelAt(120, .66), s: .66, legR: KNEEL_LEG };
+lpScene('Latziehen kniend', ['Latziehen kniend (Kabelzug)'], { lp: { gx: 98, gxL: 98, pull: 52 } }, J => ({ back: rect(116, 0, 8, GY, 'eq2') + lpBar(J) }), LP_KNEEL);
+lpScene('Latziehen Band', ['Latziehen Band (Türanker)'], { lp: { gx: 92, gxL: 92, pull: 54 } },
+  J => ({ back: rect(84, 0, 72, GY, 'wall') + rect(117, 2, 6, 6, 'eq', 1) + band([120, 6], J.handR) + band([120, 6], J.handL) + grip(J.handR, 3) + grip(J.handL, 3) }), LP_KNEEL);
 fb('Toter Hang', ['Toter Hang (Dead Hang)'], ['unterarme'], ['lat', 'schulter_hinten'], { view: 'back', at: [120, 182], s: .62, armR: [168, 0], legR: [1, 0] },
   J => ({ back: rect(28, 0, 6, 190, 'eq2') + rect(206, 0, 6, 190, 'eq2') + rect(28, J.handR[1] - 3, 184, 5, 'eq2') }));
-side('Rudern Langhantel vorgebeugt', ['Rudern Langhantel vorgebeugt', 'Rudern Langhantel Pendlay', 'Rudern Multipresse'], BK, BKs,
-  { ankle: [122, 182], leg: [66, 96], torso: -25, arm: hd(138, 114, 1) }, J => ({ front: pl(J.hand) }));
-// v455 (User 2026-12-02): eng im Untergriff (Lat, Ellbogen am Körper, Zug zum Bauchnabel) und breit im Obergriff (Trapez, Ellbogen abgespreizt, Zug zur unteren Brust)
-side('Rudern Langhantel eng (Untergriff)', ['Rudern Langhantel Untergriff'], BK, BKs, { ankle: [122, 182], leg: [66, 96], torso: -25, arm: hd(131, 108, 1) }, J => ({ front: pl(J.hand) }));
-side('Rudern Langhantel breit (Obergriff)', ['Rudern Langhantel breit'], ['trapez'], ['schulter_hinten', 'lat'], { ankle: [122, 182], leg: [66, 96], torso: -25, arm: hd(148, 98, 1) }, J => ({ front: pl(J.hand) }));
+/* v460 (User): Rudern von der Seite – je Variante eigener Oberkörperwinkel, eigenes Zugziel und eigene Ellbogenhaltung (k < 1 = Ellbogen abgespreizt, Oberarm wirkt kürzer) */
+const rowScene = (n, ex, base, row, eq, p = BK, s = BKs) => side(n, ex, p, s, rowPose(base, row), eq);
+const LH_LEGS = { ankle: [122, 182], leg: [66, 96] };
+rowScene('Rudern Langhantel vorgebeugt', ['Rudern Langhantel vorgebeugt'], { ...LH_LEGS, torso: -25 }, { to: torsoRel(16, 18), from: hangFrom }, J => bb3(J.hand, 13));
+// eng im Untergriff: aufrechter, Zug zum Bauchnabel, Ellbogen am Körper
+rowScene('Rudern Langhantel eng (Untergriff)', ['Rudern Langhantel Untergriff'], { ...LH_LEGS, leg: [70, 96], torso: -36 }, { to: torsoRel(32, 16), from: hangFrom }, J => bb3(J.hand, 13));
+// breit im Obergriff: Ellbogen weit abgespreizt und hoch, Zug zur Brust
+rowScene('Rudern Langhantel breit (Obergriff)', ['Rudern Langhantel breit'], { ...LH_LEGS, torso: -18 }, { to: torsoRel(5, 19), from: hangFrom, k: .62 }, J => bb3(J.hand, 13), ['trapez'], ['schulter_hinten', 'lat']);
+// Pendlay: Oberkörper waagerecht, jede Wiederholung startet mit der Stange auf dem Boden
+rowScene('Rudern Langhantel Pendlay', ['Rudern Langhantel Pendlay'], { ankle: [124, 182], leg: [52, 100], torso: -4 },
+  { to: torsoRel(14, 18), from: (Q, sh) => [sh[0] + 3, GY - 13] }, J => bb3(J.hand, 13));
+// Multipresse: Stange in der senkrechten Führung
+rowScene('Rudern Multipresse', ['Rudern Multipresse'], { ...LH_LEGS, torso: -28 }, { to: torsoRel(18, 18), from: 'vert' }, J => ({ back: rails(J.hand[0]), front: pl(J.hand, 14) }));
 side('Rudern Kurzhantel vorgebeugt', ['Rudern Kurzhantel beidarmig vorgebeugt'], BK, BKs,
   { ankle: [122, 182], leg: [66, 96], torso: -25, arm: hd(140, 108, 1) }, J => ({ farFront: dbLong([J.hand2[0] - 3, J.hand2[1] - 2]), front: dbLong(J.hand) }));
-side('Rudern Kurzhantel einarmig', ['Rudern Kurzhantel einarmig', 'Rudern Kettlebell einarmig'], BK, BKs,
-  { hip: [78, 110], torso: -8, leg: { to: [32, 133], bend: -1 }, foot: 180, leg2: ft(74), foot2: 0, arm: hd(124, 139, -1), arm2: hd(118, 162, 1) },
-  J => ({ farFront: benchFlat(22, 136, 140) + dbLong(J.hand2) }));
-side('Rudern brustgestützt', ['Rudern Kurzhantel brustgestützt (Schrägbank)', 'Rudern Seal Row (Bank)', 'Rudern Maschine brustgestützt', 'Rudern T-Bar brustgestützt'], BK, BKs,
+const ROW1 = { hip: [78, 110], torso: -8, leg: { to: [32, 133], bend: -1 }, foot: 180, leg2: ft(74), foot2: 0, arm: hd(124, 139, -1), arm2: hd(118, 162, 1) };
+side('Rudern Kurzhantel einarmig', ['Rudern Kurzhantel einarmig'], BK, BKs, ROW1, J => ({ farFront: benchFlat(22, 136, 140) + dbLong(J.hand2) }));
+// Kettlebell statt Kurzhantel
+side('Rudern Kettlebell einarmig', ['Rudern Kettlebell einarmig'], BK, BKs, ROW1, J => ({ farFront: benchFlat(22, 136, 140) + kb([J.hand2[0], J.hand2[1] + 1]) }));
+// brustgestützt auf der Schrägbank: Kurzhanteln im Obergriff (von der Seite die Stirnseite)
+side('Rudern brustgestützt', ['Rudern Kurzhantel brustgestützt (Schrägbank)'], BK, BKs,
   { hip: [110, 122], torso: -40, leg: ft(56, -1), arm: hd(140, 130, 1) },
-  J => ({ back: padR(139, 116, 70, 8, -40) + rect(118, 128, 5, 62, 'eq2') + seat(92, 124, 134), front: dbLong(J.hand) }));
-side('Rudern Kabelzug sitzend', ['Rudern Kabelzug sitzend', 'Rudern Kabelzug eng (V-Griff)', 'Rudern Kabelzug Untergriff', 'Rudern Kabelzug Seil', 'Rudern Kabelzug einarmig'], BK, BKs,
-  { hip: [80, 150], torso: -92, leg: { to: [146, 164], bend: -1 }, foot: -80, arm: hd(100, 122, 1) },
-  J => ({ back: rect(50, 158, 64, 8, 'pad', 3) + rect(78, 166, 6, 24, 'eq2') + rect(152, 140, 6, 40, 'eq') + tower(196) + pulley([194, 152]), front: ln2([194, 152], J.hand) + grip(J.hand, 3.5) }));
-side('Rudern Kabelzug stehend', ['Rudern Kabelzug stehend'], BK, BKs, { ankle: [96, 182], leg: [74, 98], leg2: [86, 100], torso: -84, arm: hd(122, 100, 1) },
-  J => ({ back: tower(206) + pulley([204, 100]), front: ln2([204, 100], J.hand) + rect(J.hand[0] - 2, J.hand[1] - 7, 4, 14, 'eq', 2) }));
-side('Rudern Maschine', ['Rudern Maschine', 'Rudern Maschine eng', 'Rudern Maschine Neutralgriff', 'Rudern Maschine Untergriff', 'Rudern Maschine einarmig', 'Low Row Maschine', 'High Row Maschine'], BK, BKs,
-  { hip: [80, 140], torso: -88, leg: ft(132), arm: hd(120, 96, 1) },
-  J => ({ back: seat(56, 104, 144) + rect(176, 14, 8, 176, 'eq2') + rect(166, 186, 28, 4, 'eq') + rect(102, 120, 4, 70, 'eq2') + rect(90, 186, 28, 4, 'eq') + ln2([180, 24], [J.hand[0] + 2, J.hand[1]], 'lever'),
-    mid: padR(103, 102, 8, 36, 0), front: rect(J.hand[0] - 2, J.hand[1] - 7, 4, 14, 'eq', 2) }));
-side('Rudern T-Bar', ['Rudern T-Bar', 'Rudern T-Bar eng', 'Meadows Row'], BK, BKs, { ankle: [122, 182], leg: [66, 96], torso: -28, arm: hd(146, 112, 1) },
-  J => ({ back: ln2([24, 186], [J.hand[0] + 14, J.hand[1] + 6], 'lever'), front: pl([J.hand[0] + 16, J.hand[1] + 7], 16) + grip(J.hand, 3.5) }));
-side('Überzüge', ['Überzüge / Pullover (Kurzhantel)', 'Überzüge Maschine (Pullover)'], BK, ['brust', 'trizeps'], { hip: [150, 133], ...SUP, leg: ft(184), arm: [194, 194] },
+  J => ({ back: padR(139, 116, 70, 8, -40) + rect(118, 128, 5, 62, 'eq2') + seat(92, 124, 134), front: dbEnd(J.hand, 7.5) }));
+// Seal Row: bäuchlings auf einer hohen Bank, Langhantel darunter
+rowScene('Rudern Seal Row', ['Rudern Seal Row (Bank)'], { hip: [84, 98], torso: -1, leg: [181, 181], foot: 90, farOff: [-2, -3] }, { to: torsoRel(16, 13), from: hangFrom },
+  J => ({ back: rect(36, 104, 114, 7, 'pad', 3) + rect(44, 111, 5, GY - 111, 'eq2') + rect(136, 111, 5, GY - 111, 'eq2') + rect(38, GY - 4, 18, 4, 'eq') + rect(130, GY - 4, 18, 4, 'eq'), front: pl(J.hand) }));
+// T-Bar: Stange am Boden verankert; eng mit V-Griff, breit mit weitem Griff und abgespreizten Ellbogen
+const tbar = (J, h = 'grip') => ({ back: ln2([24, 186], [J.hand[0] + 14, J.hand[1] + 6], 'lever'), front: pl([J.hand[0] + 16, J.hand[1] + 7], 16) + (h === 'v' ? `<path d="M${f1(J.hand[0] - 4)},${f1(J.hand[1] + 6)} L${f1(J.hand[0])},${f1(J.hand[1] - 3)} L${f1(J.hand[0] + 4)},${f1(J.hand[1] + 6)}" class="kbh"/>` : h === 'wide' ? rect(J.hand[0] - 2, J.hand[1] - 2, 18, 4, 'eq', 2) + grip(J.hand, 3.5) : grip(J.hand, 3.5)) });
+rowScene('Rudern T-Bar', ['Rudern T-Bar'], { ...LH_LEGS, torso: -28 }, { to: torsoRel(18, 18), from: hangFrom }, J => tbar(J));
+rowScene('Rudern T-Bar eng', ['Rudern T-Bar eng'], { ...LH_LEGS, leg: [70, 96], torso: -34 }, { to: torsoRel(30, 16), from: hangFrom }, J => tbar(J, 'v'));
+rowScene('Rudern T-Bar breit', ['Rudern T-Bar breit'], { ...LH_LEGS, torso: -20 }, { to: torsoRel(6, 19), from: hangFrom, k: .62 }, J => tbar(J, 'wide'), ['trapez'], ['schulter_hinten', 'lat']);
+// T-Bar brustgestützt: bäuchlings auf dem Schrägpolster, Hebel mit Scheibe unter dem Polster
+rowScene('Rudern T-Bar brustgestützt', ['Rudern T-Bar brustgestützt'], { hip: [110, 122], torso: -40, leg: ft(56, -1) }, { to: torsoRel(18, 14), from: hangFrom },
+  J => ({ back: padR(139, 116, 70, 8, -40) + rect(118, 128, 5, 62, 'eq2') + rect(40, 176, 26, 6, 'eq') + ln2([48, 178], [J.hand[0] + 12, J.hand[1] + 4], 'lever'), front: pl([J.hand[0] + 14, J.hand[1] + 5], 15) + grip(J.hand, 3.5) }));
+// Meadows Row: einarmig in Schrittstellung, die andere Hand stützt sich auf dem vorderen Knie ab, Ellbogen hoch; gegriffen wird das Stangenende
+const MEAD = { hip: [96, 112], torso: -16, leg: ft(132), leg2: ft(62, -1), foot: 0 };
+const meadK = pose3({ ...MEAD, arm: [90, 90] }).knee;
+rowScene('Meadows Row', ['Meadows Row'], { ...MEAD, arm2: hd(meadK[0] + 2, meadK[1] - 5, 1) }, { to: torsoRel(26, 20), from: hangFrom, k: .75 },
+  J => ({ back: ln2([J.hand[0] - 46, 188], [J.hand[0], J.hand[1]], 'lever') + rect(J.hand[0] - 56, 184, 16, 6, 'eq'), front: pl([J.hand[0] - 9, J.hand[1] + 14], 14) + grip(J.hand, 3.5) }));
+/* Kabel sitzend: Start mit leicht vorgeneigtem Oberkörper und gestreckten Armen */
+const CAB_SIT = { hip: [80, 150], torso: -92, leg: { to: [146, 164], bend: -1 }, foot: -80 };
+const cabBack = rect(50, 158, 64, 8, 'pad', 3) + rect(78, 166, 6, 24, 'eq2') + rect(152, 140, 6, 40, 'eq') + tower(196) + pulley([194, 152]);
+const cabRow = (to, o = {}) => ({ to, from: fwdFrom(16), torso1: -78, ...o });
+rowScene('Rudern Kabelzug sitzend', ['Rudern Kabelzug sitzend'], CAB_SIT, cabRow(torsoRel(22, 16)), J => ({ back: cabBack, front: ln2([194, 152], J.hand) + rect(J.hand[0] - 1.5, J.hand[1] - 6, 3, 12, 'eq', 1.5) }));
+rowScene('Rudern Kabelzug eng', ['Rudern Kabelzug eng (V-Griff)'], CAB_SIT, cabRow(torsoRel(30, 15)),
+  J => ({ back: cabBack, front: ln2([194, 152], [J.hand[0] + 9, J.hand[1]]) + `<path d="M${f1(J.hand[0] + 9)},${f1(J.hand[1])} L${f1(J.hand[0])},${f1(J.hand[1] - 4)} L${f1(J.hand[0])},${f1(J.hand[1] + 4)} Z" class="kbh"/>` }));
+rowScene('Rudern Kabelzug Untergriff', ['Rudern Kabelzug Untergriff'], CAB_SIT, cabRow(torsoRel(33, 16)), J => ({ back: cabBack, front: ln2([194, 152], J.hand) + `<circle cx="${f1(J.hand[0])}" cy="${f1(J.hand[1])}" r="3.4" class="eq"/>` }));
+// Seil: Hände gehen am Ende seitlich am Körper vorbei, Ellbogen etwas weiter außen
+rowScene('Rudern Kabelzug Seil', ['Rudern Kabelzug Seil'], CAB_SIT, cabRow(torsoRel(18, 14), { k: .85 }),
+  J => ({ back: cabBack, front: ln2([194, 152], [J.hand[0] + 10, J.hand[1]]) + `<path d="M${f1(J.hand[0] + 10)},${f1(J.hand[1])} Q${f1(J.hand[0] + 4)},${f1(J.hand[1] - 3)} ${f1(J.hand[0])},${f1(J.hand[1] - 1)} M${f1(J.hand[0] + 10)},${f1(J.hand[1])} Q${f1(J.hand[0] + 4)},${f1(J.hand[1] + 4)} ${f1(J.hand[0] - 1)},${f1(J.hand[1] + 5)}" class="rope"/>` }));
+// einarmig: der andere Arm liegt auf dem Oberschenkel
+const cabK = pose3({ ...CAB_SIT, arm: [90, 90] }).knee;
+rowScene('Rudern Kabelzug einarmig', ['Rudern Kabelzug einarmig'], { ...CAB_SIT, arm2: hd(cabK[0] - 10, cabK[1] - 6, 1) }, cabRow(torsoRel(24, 16)), J => ({ back: cabBack, front: ln2([194, 152], J.hand) + grip(J.hand, 3.5) }));
+// stehend: Seilzug auf Brusthöhe, Knie leicht gebeugt, Zug waagerecht zum Bauch
+rowScene('Rudern Kabelzug stehend', ['Rudern Kabelzug stehend'], { hip: [92, 104], torso: -82, leg: ft(104), leg2: ft(88, -1), foot: 0 }, { to: torsoRel(30, 16), from: fwdFrom(24), torso1: -74 },
+  J => ({ back: tower(206) + pulley([204, 80]), front: ln2([204, 80], J.hand) + rect(J.hand[0] - 2, J.hand[1] - 7, 4, 14, 'eq', 2) }));
+/* Rudermaschine: immer mit Brustpolster, der Oberkörper bleibt am Polster; Griff an einem Hebel (Drehpunkt oben, Länge bleibt gleich) */
+const MACH = { hip: [80, 140], torso: -86, leg: ft(132) };
+const machScene = (n, ex, row, hnd = 'h', o = {}, p = BK, s = BKs) => {
+  const base = { ...MACH, ...o }, P = rowPose(base, row), a = pose3(P).hand, b = pose3(rowSolve(P, 1)).hand;
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];  // Zugrichtung
+  // Griffarm: kommt in Zugrichtung aus der Maschine vorn (Säule bei x = 196)
+  const arm = h => { let t = (192 - h[0]) / d[0]; if (d[1] < 0) t = Math.min(t, (12 - h[1]) / d[1]); const e = [h[0] + d[0] * t, h[1] + d[1] * t];
+    return ln2(h, e, 'lever') + (e[0] < 190 ? rect(e[0] - 3, e[1] - 3, 197 - e[0], 6, 'eq2') : ''); };  // oben: Querträger zur Säule
+  const handle = h => hnd === 'v' ? rect(h[0] - 2, h[1] - 7, 4, 14, 'eq', 2) : `<circle cx="${f1(h[0])}" cy="${f1(h[1])}" r="3.4" class="eq"/>`;
+  side(n, ex, p, s, P, J => ({ back: seat(56, 104, 144) + tower(194) + (o.arm2 ? arm(J.hand2) : ''),
+    mid: padR(J.sh[0] + 15, J.sh[1] + 20, 8, 36, -4), front: arm(J.hand) + handle(J.hand) + (o.arm2 ? handle(J.hand2) : '') }));
+};
+machScene('Rudern Maschine', ['Rudern Maschine', 'Rudern Maschine brustgestützt'], { to: torsoRel(24, 8), from: fwdFrom(20) });
+machScene('Rudern Maschine eng', ['Rudern Maschine eng'], { to: torsoRel(34, 4), from: fwdFrom(28) }, 'v');
+machScene('Rudern Maschine Neutralgriff', ['Rudern Maschine Neutralgriff'], { to: torsoRel(30, 6), from: fwdFrom(24) }, 'v');
+machScene('Rudern Maschine Untergriff', ['Rudern Maschine Untergriff'], { to: torsoRel(36, 8), from: fwdFrom(30) });
+machScene('Rudern Maschine breit', ['Rudern Maschine breit'], { to: torsoRel(6, 12), from: fwdFrom(4), k: .62 }, 'h', {}, ['trapez'], ['schulter_hinten', 'lat']);
+machScene('Low Row Maschine', ['Low Row Maschine'], { to: torsoRel(40, 10), from: fwdFrom(44) }, 'v');
+machScene('High Row Maschine', ['High Row Maschine'], { to: torsoRel(14, 12), from: fwdFrom(-34), k: .8 }, 'v');
+// einarmig: der ferne Arm hält seinen Griff vorn gestreckt
+{ const sh = pose3({ ...MACH, arm: [90, 90] }).sh, f = fwdFrom(20)(MACH, sh); machScene('Rudern Maschine einarmig', ['Rudern Maschine einarmig'], { to: torsoRel(24, 8), from: fwdFrom(20) }, 'h', { arm2: hd(f[0] - 4, f[1], 1) }); }
+side('Überzüge', ['Überzüge / Pullover (Kurzhantel)'], BK, ['brust', 'trizeps'], { hip: [150, 133], ...SUP, leg: ft(184), arm: [194, 194] },
   J => ({ back: benchFlat(48, 166, 146), front: dbSide(J.hand, 90) }));
+// v460 (User): Überzüge an der Maschine – sitzend, Oberarme auf Polstern, Drehpunkt auf Schulterhöhe; Arme schwingen von über dem Kopf nach vorn unten
+side('Überzüge Maschine', ['Überzüge Maschine (Pullover)'], BK, ['brust', 'trizeps'], { hip: [96, 140], torso: -94, leg: [2, 88], foot: 0, arm: [82, 10] },
+  J => ({ back: rect(56, 90, 8, 100, 'eq2') + padR(82, 104, 9, 70, -4) + seat(70, 118, 144) + `<circle cx="${f1(J.sh[0])}" cy="${f1(J.sh[1])}" r="9" class="eq2"/>` + ln2(J.sh, J.el, 'lever'),
+    front: padR(J.el[0], J.el[1], 8, 16, deg(sub(J.el, J.sh)) - 90) + rect(J.hand[0] - 2, J.hand[1] - 2, 4, 4, 'eq', 2) }));
 side('Überzüge am Kabel (Straight-Arm Pulldown)', ['Überzüge Kabelzug (Straight-Arm Pulldown)', 'Überzüge Band (Türanker)'], BK, ['trizeps', 'schulter_hinten'],
   { ankle: [96, 182], leg: [74, 100], torso: -50, arm: [34, 34] }, J => ({ back: tower(206) + pulley([204, 22]), front: ln2([204, 22], J.hand) + grip(J.hand, 3.6) }));
-side('Rudern umgekehrt', ['Rudern umgekehrt (Tisch oder Stange)', 'Ring-Rudern', 'Rudern umgekehrt Untergriff (Tisch oder Stange)'], BK, BKs,
+side('Rudern umgekehrt', ['Rudern umgekehrt (Tisch oder Stange)', 'Rudern umgekehrt Untergriff (Tisch oder Stange)'], BK, BKs,
   { hip: [146, 152], torso: 212, farOff: [-2, -3], leg: [16, 16], foot: -70, arm: hd(118, 80, 1) },
   () => ({ back: rect(98, 76, 6, 114, 'eq2') + rect(98, 76, 24, 5, 'eq2') + rect(88, 186, 26, 4, 'eq') + `<circle cx="118" cy="80" r="4.5" class="eq"/>` }));
+// v460 (User): Ring-Rudern – Ringe an Gurten statt Stange, Körper steiler, Neutralgriff
+side('Ring-Rudern', ['Ring-Rudern'], BK, BKs, { hip: [150, 150], torso: 220, farOff: [-2, -3], leg: [28, 28], foot: -60, arm: hd(114, 92, 1) },
+  J => ({ back: ln2([114, 0], [114, 86], 'cab') + `<circle cx="114" cy="92" r="6" class="kbh"/>` }));
 side('Front Lever', ['Front Lever (Tuck)', 'Front Lever Advanced Tuck', 'Front Lever ein Bein', 'Front Lever gegrätscht', 'Front Lever', 'Back Lever (Tuck)'], BK, ['bauch', 'schulter_hinten'],
   { hip: [142, 72], torso: 180, farOff: [-2, -3], leg: [0, 0], foot: -80, arm: [-90, -90] }, () => ({ back: rect(50, 0, 6, 12, 'eq2') + rect(50, 6, 46, 5, 'eq2') + `<circle cx="90" cy="9" r="4" class="eq"/>` }));
-side('Rudern mit Band sitzend', ['Rudern Band sitzend', 'Rudern Band breit'], BK, BKs, { hip: [80, 176], torso: -88, leg: [2, 2], foot: -80, arm: hd(104, 144, 1) },
+side('Rudern mit Band sitzend', ['Rudern Band sitzend'], BK, BKs, { hip: [80, 176], torso: -88, leg: [2, 2], foot: -80, arm: hd(104, 144, 1) },
   J => ({ front: band(J.hand, [J.ankle[0] + 6, J.ankle[1] - 6]) }));
+// v460: breit mit Band – Ellbogen hoch und abgespreizt, Zug zur Brust
+rowScene('Rudern Band breit', ['Rudern Band breit'], { hip: [80, 176], torso: -88, leg: [2, 2], foot: -80 }, { to: torsoRel(8, 14), from: fwdFrom(24), k: .62, torso1: -80 },
+  J => ({ front: band(J.hand, [J.ankle[0] + 6, J.ankle[1] - 6]) + grip(J.hand, 3) }), ['trapez'], ['schulter_hinten', 'lat']);
 // ---------- Trapez (Rudern breit) ----------
-side('Rudern breit (oberer Rücken)', ['Rudern Kabelzug breit', 'Rudern Maschine breit', 'Rudern T-Bar breit'], ['trapez'], ['schulter_hinten', 'lat'],
+side('Rudern breit (oberer Rücken)', ['Rudern Kabelzug breit'], ['trapez'], ['schulter_hinten', 'lat'],
   { hip: [80, 150], torso: -92, leg: { to: [146, 164], bend: -1 }, foot: -80, arm: hd(96, 100, -1) },  // v458: Hand zur Brust, Ellbogen hoch nach hinten (vorher arm [178, 4])
   J => ({ back: rect(50, 158, 64, 8, 'pad', 3) + rect(78, 166, 6, 24, 'eq2') + rect(152, 140, 6, 40, 'eq') + tower(196) + pulley([194, 100]), front: ln2([194, 100], J.hand) + rect(J.hand[0] - 2, J.hand[1] - 7, 4, 14, 'eq', 2) }));
 // ---------- Hintere Schulter ----------
@@ -1076,7 +1337,7 @@ function lerpPose(a, b, u) {
 }
 const ANIM = {};
 const anim = (name, start, t, at) => { ANIM[name] = { start, t, at }; };
-const lerp2 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+// lerp2 steht seit v460 in kit.js (wird schon für die Szenen gebraucht)
 
 // Kniebeuge: Standbild unten, Start oben; Hände bleiben an der Stange auf dem Rücken
 const SQ_TOP = { ...SQ, leg: [86, 93], torso: -86 };
@@ -1175,13 +1436,9 @@ const towardIK = (T, us1 = 1, fs1 = 1) => (P, u) => {
   const a = P.armR, h0 = fbSide(a, P.legR).hand, us = (a[2] || 1) + (us1 - (a[2] || 1)) * u, fs = (a[3] || 1) + (fs1 - (a[3] || 1)) * u;
   return { ...P, armR: u <= 0 ? a : fbArmIK(lerp2(h0, T, u), us, fs) };
 };
-anim('Brustpresse Kabelzug stehend', 0, [.4, .9, .3, 1.1], towardIK([58, 62], .45, .35));
-anim('Brustpresse und Fliegende mit Band', 0, [.4, .9, .3, 1.1], towardIK([58, 62], .45, .35));
 anim('Fliegende (von oben)', 0, [.4, 1, .3, 1.1], towardIK([57, 64], .35, .3));
-anim('Butterfly Maschine', 0, [.4, .9, .3, 1.1], (P, u) => lerpPose(P, { ...P, armR: [-35, 213, .5, 1] }, u));
 // Crossover von oben: Bogen mit fast gestreckten Armen – unten gekreuzt (Standbild), Mitte seitlich auf Brusthöhe, oben weit offen
 anim('Kabelzug Crossover', 1, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: u < .5 ? lerpPose(P.armR, [62, -36], u * 2) : lerpPose([62, -36], [100, 12], u * 2 - 1) }));
-anim('Kabelzug Crossover von unten', 0, [.4, .9, .3, 1.1], towardIK([57, 66], .6, .55));
 // Pike-Liegestütze: Standbild oben (Arme fast gestreckt), Kopf geht um die Füße gedreht Richtung Boden
 anim('Pike-Liegestütze', 0, [.4, 1, .3, .9], (P, u) => {
   const piv = P.leg.to, hand = P.arm.to;
@@ -1242,6 +1499,48 @@ anim('Rudern umgekehrt', 1, [.4, .8, .3, 1.1], (P, u) => { const piv = pose3(P).
 // hintere Schulter (von hinten): Start mit den Armen vorn zusammen, Standbild seitlich geöffnet
 anim('Reverse Flys', 1, [.4, .9, .3, 1.1], towardIK([57, 66], .4, .35));
 anim('Reverse Butterfly Maschine', 1, [.4, .9, .3, 1.1], towardIK([57, 62], .4, .35));
+
+/* ---------- v459 Nachbesserung Drücken (User 2026-12-03) ---------- */
+// Kurzhanteln/Negativbank mit abgespreizten Ellbogen: der Oberarm ist unten verkürzt (zeigt zur Kamera) und wird beim Hochdrücken wieder lang
+const sidePressK = top => (P, u) => {
+  if (u <= 0) return P;
+  const J = pose3(P), k = (P.arm[2] || 1) + (1 - (P.arm[2] || 1)) * u, T = lerp2(J.hand, top(J), u);
+  const c = [1, -1].map(b => ik(J.sh, T, L2.upper * k, L2.fore + GRIP, b)).map(a => ({ a, el: ad(J.sh, d2(a[0]), L2.upper * k) }));
+  const best = c[0].el[1] >= c[1].el[1] ? c[0] : c[1];  // Ellbogen nach unten (Richtung Boden)
+  return { ...P, arm: [best.a[0], best.a[1], k, 1] };
+};
+for (const n of ['Bankdrücken Flachbank, Kurzhanteln', 'Bankdrücken Schrägbank, Kurzhanteln', 'Bankdrücken Negativbank, Langhantel', 'Bankdrücken Negativbank, Kurzhanteln']) anim(n, 1, T_LIE, sidePressK(aboveSh));
+// Schräg- und Negativmaschine: Griff läuft in der Führung vom Brustpunkt zum Endpunkt
+anim('Brustpresse Schrägmaschine', 0, T_UP, sidePress(() => INC_B));
+anim('Brustpresse Maschine Negativ', 0, T_UP, sidePress(() => DEC_B));
+// stehend am Kabel / mit Band: von der Brust gerade nach vorn
+anim('Brustpresse Kabelzug stehend', 0, T_UP, sidePress(fwdSh(4)));
+anim('Brustpresse Band', 0, T_UP, sidePress(fwdSh(4)));
+// Fliegende von der Seite: Arm hebt sich im Bogen (flyArm), Start oben
+const flyAt = (P, u) => ({ ...P, arm: flyArm(P, P.flyE[0] + (P.flyE[1] - P.flyE[0]) * u) });
+for (const n of ['Fliegende Flachbank', 'Fliegende Schrägbank', 'Fliegende Negativbank', 'Fliegende am Boden', 'Kabelzug Fliegende Schrägbank']) anim(n, 1, [.4, 1.1, .3, 1], flyAt);
+// Band (Türanker) und Butterfly: Arme schwenken in Schulterhöhe nach vorn zusammen
+anim('Fliegende Band (Türanker)', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: BAND_FLY(-6 + 103 * u) }));
+anim('Butterfly Maschine', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: PEC(-8 + 108 * u) }));
+anim('Kabelzug Crossover von unten', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: CXU(u) }));
+// Ringe: oben Arme gestreckt und Oberkörper aufrecht; gerade Stange: oben steht die Stange vor der Hüfte
+anim('Ring-Dips', 1, [.4, 1, .3, .9], (P, u) => lerpPose(P, { ...P, hip: ringP([127, 27], -84), torso: -84, leg: [100, 165] }, u));
+anim('Dips an der geraden Stange', 1, [.4, 1, .3, .9], (P, u) => lerpPose(P, { ...P, hip: ringP([131, 23], -82), torso: -82, leg: [96, 140], foot: 70 }, u));
+
+/* ---------- v460 Nachbesserung Ziehen (User 2026-12-03) ---------- */
+// Szenen mit eigenem Rechenmodell: Klimmzüge (P.pu), Latzug (P.lp), Rudern (P.row); Start und Zeiten optional in der Pose (st, T)
+for (const sc of SC) {
+  const P = sc.pose;
+  if (P.pu) anim(sc.n, P.st != null ? P.st : 1, P.T || [.4, 1, .3, 1.2], P.puAt || puAt);
+  else if (P.lp) anim(sc.n, 1, [.4, .9, .3, 1.2], lpAt);
+  else if (P.row) anim(sc.n, P.st != null ? P.st : 1, P.T || [.4, .8, .3, 1.1], rowSolve);
+}
+// Pendlay: explosiv hoch, kurz oben, ablegen und auf dem Boden kurz ruhen
+anim('Rudern Langhantel Pendlay', 1, [.6, .45, .2, .8], rowSolve);
+anim('Rudern Kettlebell einarmig', 0, [.4, .8, .3, 1.1], ANIM['Rudern Kurzhantel einarmig'].at);
+anim('Überzüge Maschine', 1, [.4, 1, .3, 1.1], (P, u) => lerpPose(P, { ...P, arm: [-105, -40] }, u));
+anim('Ring-Rudern', 1, [.4, .8, .3, 1.1], (P, u) => { const piv = pose3(P).ankle, a0 = pivotTo(P, piv, P.arm.to, .6), a1 = pivotTo(P, piv, P.arm.to, .95);
+  return pivotPose(P, piv, a0 + (a1 - a0) * u); });
 
 // ===== Schnittstelle für die App =====
 // v450: Figur passend zum Geschlecht im Profil (female.js) – vor jedem Bild abgefragt
