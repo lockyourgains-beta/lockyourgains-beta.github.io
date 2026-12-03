@@ -5308,5 +5308,6 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 
 /* v454: Bewegung der Übungsfigur – Knopf zum Anhalten/Abspielen */
 .lib-fig.fig-anim { position: relative; }
+.xfig-anim { position: relative; }  /* v464: bewegte Mobility-/Yoga-Figur */
 .fig-play { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0;
   border-radius: 50%; background: color-mix(in srgb, var(--text) 12%, var(--card)); color: var(--text); font-size: 15px; cursor: pointer; }

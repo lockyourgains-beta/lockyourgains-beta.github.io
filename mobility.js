@@ -265,14 +265,19 @@ function mobFit(list, free) {
 /* ----- v396: Figur mit Legende (Mobility und Yoga, ohne Muskelkarte) ----- */
 const FIG_LEG = { hold: ['Hier dehnt es', 'Wird leicht mitgedehnt'], dyn: ['Wird beweglich gemacht', 'Bewegt sich mit'], act: ['Wird aktiviert', 'Hält die Position'],
   yoga: ['Hier spürst du die Haltung', 'Hält und stabilisiert'] };
-function figLegendHtml(fig, kind) {
+// v464: anim = { k: 'mob' | 'yoga', id, label } – bewegtes Bild mit Abspielknopf (figAnimStart in app.js), wenn es für die Übung eine Bewegung gibt
+function figLegendHtml(fig, kind, anim) {
   if (!fig) return '';
+  const spec = anim && (anim.k === 'mob' ? typeof exFigMobSpec === 'function' && exFigMobSpec(anim.id) : typeof exFigYogaSpec === 'function' && exFigYogaSpec(anim.id));
+  if (spec) setTimeout(figAnimStart, 0);
+  const pic = spec ? `<div class="xfig-anim" data-fig-anim="${anim.k}:${esc(anim.id)}" data-fig-label="${esc(anim.label || '')}">${fig.svg}
+      <button class="fig-play" data-action="fig-anim" aria-label="${figAnimPaused() ? 'Bewegung abspielen' : 'Bewegung anhalten'}">${figAnimPaused() ? '▶' : '❚❚'}</button></div>` : fig.svg;
   const L = FIG_LEG[kind] || FIG_LEG.dyn, lbl = k => k === 'hueftbeuger' ? 'Hüftbeuger' : (typeof MUSCLES !== 'undefined' && MUSCLES[k]) || k;
   const names = ks => ks.map(k => `<span>${lbl(k)}</span>`).join(', ');  // je Name ein Textknoten, damit die Übersetzung greift
-  return `<div class="xfig-box">${fig.svg}
+  return `<div class="xfig-box">${pic}
     <p class="mm-legend">${fig.p.length ? `<span class="mm-item"><span class="mm-dot p"></span><span>${L[0]}</span>: ${names(fig.p)}</span>` : ''}
       ${fig.s.length ? `<span class="mm-item"><span class="mm-dot s"></span><span>${L[1]}</span>: ${names(fig.s)}</span>` : ''}
-      ${fig.arrows ? `<span class="mm-item"><span class="mm-dot mv"></span><span>Blaue Pfeile: Richtung der Bewegung</span></span>` : ''}</p></div>`;
+      ${fig.arrows && !spec ? `<span class="mm-item"><span class="mm-dot mv"></span><span>Blaue Pfeile: Richtung der Bewegung</span></span>` : ''}</p></div>`;
 }
 
 // Figur auf den Inhalt zuschneiden (sonst viel Leerraum über liegenden Haltungen); versteckte Figuren später
@@ -298,7 +303,7 @@ function mobDetail(m) {
   const p = mobPref(m.id);
   const fig = typeof exFigMob === 'function' ? exFigMob(m.id, m.de) : null;  // v396
   return `<div class="yg-detail mob-detail">
-      ${figLegendHtml(fig, m.type)}
+      ${figLegendHtml(fig, m.type, { k: 'mob', id: m.id, label: m.de })}
       <div class="mob-pref"><button class="vchip ${p > 0 ? 'on' : ''}" data-action="mob-pref" data-id="${m.id}" data-v="1" aria-pressed="${p > 0}">👍 Gefällt mir</button>
         <button class="vchip ${p < 0 ? 'on' : ''}" data-action="mob-pref" data-id="${m.id}" data-v="-1" aria-pressed="${p < 0}">👎 Nicht nochmal vorschlagen</button></div>
       ${p ? `<p class="hint nut-small">${p > 0 ? 'Die App schlägt diese Übung bevorzugt vor.' : 'Die App schlägt diese Übung nicht mehr vor. Selbst auswählen kannst du sie weiterhin.'}</p>` : ''}

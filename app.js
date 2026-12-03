@@ -6575,8 +6575,21 @@ let figAnimRun = null;
 function figAnimStart() {
   const box = document.querySelector('[data-fig-anim]');
   if (!box || (figAnimRun && figAnimRun.box === box)) return;
-  const name = box.dataset.figAnim, a = exFigArgs(name), spec = a && exFigAnimSpec(a.key);
+  // v464: Mobility/Yoga („mob:id“, „yoga:id“) – eigenes Bild, Ausschnitt fest über die ganze Bewegung (sonst springt der Zuschnitt)
+  const mk = /^(mob|yoga):(.+)$/.exec(box.dataset.figAnim || ''), lbl = box.dataset.figLabel || '';
+  const a = mk ? null : exFigArgs(box.dataset.figAnim);
+  const spec = mk ? (mk[1] === 'mob' ? exFigMobSpec(mk[2]) : exFigYogaSpec(mk[2])) : a && exFigAnimSpec(a.key);
   if (!spec) return;
+  const svgAt = u => mk ? ((mk[1] === 'mob' ? exFigMob : exFigYoga)(mk[2], lbl, u) || {}).svg || '' : exFigSvg(a.key, a.m, a.label, u);
+  let vb = null;
+  if (mk) try {
+    const tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-9999px;top:0;width:300px;visibility:hidden';
+    tmp.innerHTML = [0, .25, .5, .75, 1].map(svgAt).join(''); document.body.appendChild(tmp);
+    let y0 = 999, y1 = -999;
+    tmp.querySelectorAll('svg').forEach(s => { const b = s.getBBox(); if (b.height) { y0 = Math.min(y0, b.y); y1 = Math.max(y1, b.y + b.height); } });
+    tmp.remove();
+    if (y1 > y0) { const t = Math.max(0, y0 - 8), bt = Math.min(196, y1 + 6); vb = `0 ${t.toFixed(1)} 240 ${Math.max(bt - t, 100).toFixed(1)}`; }
+  } catch (e) { vb = null; }
   const run = figAnimRun = { box };
   const T = spec.t.reduce((x, y) => x + y, 0), ease = x => x * x * (3 - 2 * x);
   const pAt = s => {
@@ -6588,7 +6601,11 @@ function figAnimStart() {
     return 1 - ease(Math.min(1, s / m2));
   };
   let t0 = performance.now(), last = 0, shown = null;
-  const draw = u => { const old = box.querySelector('svg.xfig'); if (old) old.outerHTML = exFigSvg(a.key, a.m, a.label, u); shown = u; };
+  const draw = u => {
+    const old = box.querySelector('svg.xfig');
+    if (old) { const t = document.createElement('div'); t.innerHTML = svgAt(u); const n = t.firstElementChild; if (n) { if (vb) { n.setAttribute('viewBox', vb); n.dataset.crop = '1'; } old.replaceWith(n); } }
+    shown = u; };
+  if (vb) { const s0 = box.querySelector('svg.xfig'); if (s0) { s0.setAttribute('viewBox', vb); s0.dataset.crop = '1'; } }
   const step = now => {
     if (figAnimRun !== run || !box.isConnected) { if (figAnimRun === run) figAnimRun = null; return; }
     if (figAnimPaused()) { if (shown !== null) draw(null), shown = null; t0 = now; }
@@ -7351,6 +7368,25 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 464, date: '2026-12-03', items: [
+    ["Bewegte Figuren bei Mobility und Yoga (Etappe 6): 79 Mobility-Übungen bewegen sich jetzt in der Beschreibung, etwa Katze-Kuh, Inchworm, Beinschwingen, Hüftkreisen, Armkreisen, Offenes Buch und Nackenübungen. Reine Dehnhalten bleiben still."],
+    ["Yoga: Katze-Kuh, Vogel-Hund, Hüft-, Schulter- und Handgelenkkreisen, Bauchdrehung mit gestreckten Beinen, Delfin-Brett und Knie zur Nase bewegen sich. Die übrigen Haltungen sind Halteübungen und bleiben still. Wie bei den Kraftübungen hält der Knopf unten rechts die Bewegung an."],
+  ] },
+  { v: 463, date: '2026-12-03', items: [
+    ["Bewegte Figuren Arme und Schultern (Etappe 5): alle Bizeps-Curls (Langhantel, SZ, Reverse, Drag, Kurzhantel, Schrägbank, Konzentration, Kettlebell, Band, Kabel, Bayesian, Hammer, Scottbank, Maschine, Spider), Handgelenkcurls mit beweglichem Handgelenk und alle Trizeps-Übungen bewegen sich jetzt."],
+    ["Schultern: Seitheben (stehend, sitzend, Y, Maschine, liegend, Kabel, Band), aufrechtes Rudern, Shrugs, Frontheben, Schulterdrücken je Variante (stehend, sitzend, Multipresse, Kettlebell, Band, Arnold Press), Face Pulls mit Band, Reverse Flys, vorgebeugtes Seitheben und Y-T-W."],
+    ["Halteübungen: Front Lever, Back Lever, Planche und Handstand haben je Stufe ein eigenes Bild (Tuck, Advanced Tuck, ein Bein, gegrätscht, Lean). Handstand-Liegestütze an der Wand bewegen sich."],
+  ] },
+  { v: 462, date: '2026-12-03', items: [
+    ['Bewegte Figuren Hüfte und Rumpf (Etappe 4): Kreuzheben (auch Sumo, Trap Bar, Defizit, Rack Pulls) mit senkrechter Stangenbahn, Hip Thrust und Glute Bridge, Kickbacks, Hyperextensions, Reverse Hyper, Good Mornings und Superman bewegen sich jetzt.'],
+    ['Bauch: Crunches und Sit-ups (Boden, Maschine, Negativbank, Kabel kniend), Bein- und Knieheben hängend, Toes to Bar, Scheibenwischer, Bauchroller, Dead Bug, Dragon Flag, Russian Twists und Holzhacker. Abduktoren und Adduktoren an Maschine und Kabel, liegend, Clamshells und Monster Walk.'],
+    ["Ganzkörper: Kettlebell Swings, Burpees, Umsetzen, Reißen, Thruster, Wall Balls, Schlitten schieben und ziehen sowie Farmer's Walk als vollständige Abläufe. Halteübungen bleiben still, V-Sit, Tuck L-Sit und Copenhagen Plank haben jetzt eigene Bilder."],
+  ] },
+  { v: 461, date: '2026-12-03', items: [
+    ['Bewegte Figuren Beine (Etappe 3): Kniebeugen, Beinpresse, Hackenschmidt, Ausfallschritte, Split Squats, Beinstrecker, Beinbeuger, rumänisches Kreuzheben, Nordic Curls und Wadenheben bewegen sich jetzt. Bei den Kniebeugen läuft die Stange senkrecht über dem Mittelfuß.'],
+    ['Jede Variante hat ihr eigenes Bild: Safety Bar mit Griffen, Belt Squat mit Hüftgurt, Box, Pendulum und Hackenschmidt rückwärts. Die Beinpresse gibt es als Maschine mit Gewichtsblock, 45°, horizontal, vertikal und einbeinig. Für Sprung-Kniebeugen, Sissy Squats, Pistol, Shrimp und Step-ups gibt es eigene Abläufe.'],
+    ['Ausfallschritte nach vorn, rückwärts, gehend (die Kamera geht mit), mit Langhantel, Sandsack und an der Multipresse. Beinbeuger stehend und mit Band, Kreuzheben mit Kettlebell und gestreckten Beinen sowie Wadenheben an Treppe, Hackenschmidt, Multipresse und Beinpresse haben jetzt eigene Bilder.'],
+  ] },
   { v: 460, date: '2026-12-03', items: [
     ['Bewegte Figuren Rücken nachgebessert: Klimmzüge und Latziehen mit vollem Bewegungsweg und eigener Darstellung je Griff (breit, eng, Untergriff, Neutralgriff, einarmig). Klimmzüge mit Band, an der Maschine, mit Zusatzgewicht, Archer, einarmig, negativ von der Box, Schulterblatt-Klimmzüge und Muscle-ups haben jetzt eigene Bewegungen.'],
     ['Rudern: jede Langhantel-Variante mit eigenem Oberkörperwinkel und Zugweg, breit mit hohen, abgespreizten Ellbogen, Pendlay jedes Mal vom Boden, Multipresse in der Führung. Kabel-, Maschinen- und T-Bar-Rudern je Griff verschieden, Maschinen immer mit Brustpolster, stehendes Kabelrudern mit waagerechtem Zug zum Bauch.'],
