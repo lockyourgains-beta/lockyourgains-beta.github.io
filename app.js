@@ -107,6 +107,8 @@ function activePlan(d = data) {
     || activePlan.none || (activePlan.none = { ...newPlan('Kein aktiver Plan'), none: true });
 }
 const hasActivePlan = () => !activePlan().none;
+// v468: Planliste zeigen (ab Standard immer, im einfachen Modus sobald es mehrere Pläne gibt oder keiner aktiv ist)
+const plansAll = () => feat('plans-multi') || data.plans.length > 1 || !hasActivePlan();
 
 // Eigener Plan (plan.own): nachgebauter Plan ohne Progressionslogik – keine Zyklen/Deload, keine Steigerung,
 // im Training immer die Werte vom letzten Mal (beim ersten Mal Sätze × Wdh. und ggf. Startgewicht aus dem Plan)
@@ -2021,17 +2023,18 @@ function weeklyVolume(g) {
 function weeklyVolumeAnchors(g) {
   const weeks = [1, 2, 3, 4].map(w => 0);
   let deload = 0;
+  const n = perWeekAvg();  // jeder Tag n-mal pro Woche (Wechsel-Plan: im Schnitt)
   for (const day of data.days) {
     const ids = day.exercises.filter(e => groupOf(e) === g).map(e => e.id);
-    weeks.forEach((_, w) => {
-      const m = autoSetsForDay(day, w + 1, false);
-      ids.forEach(id => { weeks[w] += m.get(id) || 0; });
-    });
+    const ms = weeks.map((_, w) => autoSetsForDay(day, w + 1, false));
+    for (let w = 1; w < weeks.length; w++) ids.forEach(id => { weeks[w] += (ms[w].get(id) || 0) * n; });
+    // v469: Intro-Woche – 1. Einheit des Tages nach introLift, weitere Einheiten des Tages (n − 1) haben die Sätze von Woche 2
+    const m1 = autoSetsForDay(day, 1, false, data.volume, false, introLift(day));
+    ids.forEach(id => { weeks[0] += (m1.get(id) || 0) + (n - 1) * (ms[1].get(id) || 0); });
     const d = autoSetsForDay(day, 0, true);
-    ids.forEach(id => { deload += d.get(id) || 0; });
+    ids.forEach(id => { deload += (d.get(id) || 0) * n; });
   }
-  const n = perWeekAvg();  // jeder Tag n-mal pro Woche (Wechsel-Plan: im Schnitt)
-  return [...weeks, deload].map(x => x * n);
+  return [...weeks, deload];
 }
 
 // Plan: Sätze pro Muskelgruppe – pro Woche oder pro Training einstellen, das jeweils andere passt sich an
@@ -2119,11 +2122,13 @@ function distributeStart(exs, total) {
 
 // Steigerung: zusätzliche Sätze reihum an Assistenz → Grund → Normal, innerhalb der Art an die
 // Übung mit den wenigsten Sätzen (höchstens MAX_SETS_PER_EX). state.k merkt sich, wer als Nächstes dran ist.
+// v471 (User 2026-12-04): hat eine Übung erst 1 Satz, bekommt zuerst sie den zusätzlichen Satz (unter mehreren gilt dieselbe Reihenfolge)
 function addSets(exs, sets, count, state) {
   for (let n = 0; n < count; n++) {
+    const ones = exs.filter(e => sets.get(e.id) === 1), pool = ones.length ? ones : exs;
     for (let tries = 0; tries < 3; tries++) {
       const kind = ['assist', 'compound', 'normal'][state.k++ % 3];
-      const cands = exs.filter(e => kindOf(e) === kind && sets.get(e.id) < MAX_SETS_PER_EX);
+      const cands = pool.filter(e => kindOf(e) === kind && sets.get(e.id) < MAX_SETS_PER_EX);
       if (!cands.length) continue;
       const e = cands.reduce((a, b) => sets.get(b.id) < sets.get(a.id) ? b : a);
       sets.set(e.id, sets.get(e.id) + 1);
@@ -2137,7 +2142,33 @@ function addSets(exs, sets, count, state) {
 // half = Training an Diät/Minicut angepasst (User-Regel 2026-11-13): Intro-Woche mit dem Volumen von Woche 2 des Plans,
 // Woche 2 mit dem von Woche 3, danach kein weiterer Anstieg
 const dietVolWeek = w => Math.min(w + 1, 3);
-function autoSetsForDay(day, week, deload, vol = data.volume, half = false) {
+/* v469 (User 2026-12-04): Volumen in der Intro-Woche. Muskelgruppen, die im Schnitt 1,5× pro Woche oder öfter dran sind: die 1. Einheit
+   der Gruppe in der Intro-Woche wie bisher, ab der 2. Einheit schon die Sätze von Woche 2. Ganzkörperpläne und Gruppen, die seltener dran
+   sind (1× pro Woche): schon ab der 1. Einheit die Sätze von Woche 2. Der Tank bleibt in der ganzen Intro-Woche der der Intro-Woche.
+   Diät/Minicut (half): dort hat die Intro-Woche schon das Volumen von Woche 2, keine weitere Erhöhung.
+   introLift(day, days, perDay, before) -> g => true, wenn die Gruppe an diesem Tag die Sätze von Woche 2 bekommt; before(g) = schon
+   gemachte Einheiten der Gruppe in dieser Intro-Woche (im Training), ohne before zählt die Reihenfolge im Plan (Anzeige). */
+const INTRO_FREQ = 1.5;
+const FB_UP = ['brust', 'lat', 'trapez', 'schulter_vorne', 'schulter_seite', 'schulter_hinten'], FB_LOW = ['quadrizeps', 'beinbeuger', 'gesaess'];
+const hasGroup = (d, g) => !!dayIntensity(d) && d.exercises.some(e => e.name.trim() && groupOf(e) === g);
+// Ganzkörperplan: jeder Trainingstag mit Tag-Typ hat Oberkörper- und Beinübungen (Bauch, Waden & Co. zählen nicht)
+function fullBodyDays(days) {
+  const ds = days.filter(d => dayIntensity(d) && d.exercises.some(e => e.name.trim()));
+  return ds.length > 0 && ds.every(d => { const gs = d.exercises.filter(e => e.name.trim()).map(groupOf);
+    return gs.some(g => FB_UP.includes(g)) && gs.some(g => FB_LOW.includes(g)); });
+}
+function introLift(day, days = activeDays(), perDay = perWeekAvg(), before = null) {
+  const fb = fullBodyDays(days);
+  return g => {
+    if (fb) return true;
+    const ds = days.filter(d => hasGroup(d, g));
+    if (ds.length * perDay < INTRO_FREQ) return true;
+    return (before ? before(g) : ds.indexOf(day)) >= 1;
+  };
+}
+// im Training: Einheiten der Gruppe, die in dieser Intro-Woche schon gespeichert sind
+const introDone = cs => g => roundSessions(cs, 1).filter(s => { const d = data.days.find(x => x.id === s.dayId); return d && hasGroup(d, g); }).length;
+function autoSetsForDay(day, week, deload, vol = data.volume, half = false, intro = null) {
   const res = new Map();
   const vw = (g, w) => dayVolume(day, g, half ? dietVolWeek(w) : w, vol);
   if (!dayIntensity(day)) return res;
@@ -2153,8 +2184,8 @@ function autoSetsForDay(day, week, deload, vol = data.volume, half = false) {
       sets = distributeStart(exs, Math.ceil(dayVolume(day, g, 99, vol) / 2));  // Deload: halber Höhepunkt
     } else {
       sets = distributeStart(exs, vw(g, 1));
-      const state = { k: 0 };
-      for (let w = 2; w <= week; w++) addSets(exs, sets, Math.max(0, vw(g, w) - vw(g, w - 1)), state);
+      const state = { k: 0 }, upTo = week === 1 && intro && !half && intro(g) ? 2 : week;  // v469: Intro-Woche mit den Sätzen von Woche 2
+      for (let w = 2; w <= upTo; w++) addSets(exs, sets, Math.max(0, vw(g, w) - vw(g, w - 1)), state);
     }
     sets.forEach((v, id) => res.set(id, v));
   }
@@ -2194,7 +2225,9 @@ function estDuration(day, week, plan = activePlan(), deload = false, warm = true
   if (!exs.length) return 0;
   const bw = data.cycle.buildWeeks || 4;
   const w = Math.min(Math.max(1, week), bw);
-  const auto = autoSetsForDay(day, deload ? bw : w, deload, plan.volume || {});
+  // v469: Intro-Woche wie im Training (Reihenfolge im Plan); Assistent: plan.introFor
+  const intro = !deload && w === 1 ? (plan.introFor ? plan.introFor(day) : plan.days ? introLift(day, activeDays(plan), perWeekAvg(plan)) : null) : null;
+  const auto = autoSetsForDay(day, deload ? bw : w, deload, plan.volume || {}, false, intro);
   const items = exs.map((ex, i) => {
     const n = auto.has(ex.id) ? auto.get(ex.id) : deload ? deloadSets(setsForWeek(ex, bw, bw)) : setsForWeek(ex, w, bw);
     return { n, rest: REST_MIN[kindOf(ex)] || 3, extra: deload ? 0 : techPlanMin(ex, n), warm: warm ? warmCount(ex.name, null, warmedBefore(exs, i)) : 0 };  // Teil-Sätze (v211)
@@ -5664,10 +5697,12 @@ function renderAddExercise() {
 function renderPlan() {
   const c = data.cycle;
   const active = activePlan();
-  let h = feat('plans-multi') ? '<h2>Meine Pläne</h2>' : '<h2>Mein Plan</h2>';
+  const all = plansAll();
+  let h = all ? '<h2>Meine Pläne</h2>' : '<h2>Mein Plan</h2>';
   // v225 Calisthenics (Beta) – v240: Einstieg nur noch im Plan-Assistenten (User 2026-11-14)
-  // Einfach: nur der aktive Plan („Neuen Plan erstellen“ ersetzt ihn)
-  for (const p of data.plans.filter(x => feat('plans-multi') || x.id === active.id)) {
+  // Einfach: nur der aktive Plan – v468 (User 2026-12-03): gibt es mehrere Pläne oder ist keiner aktiv, auch dort alle zeigen,
+  // sonst wirkt ein älterer Plan nach dem Umstellen auf „Einfach“ wie gelöscht (Löschen dann auch hier, mit zwei Rückfragen)
+  for (const p of data.plans.filter(x => all || x.id === active.id)) {
     const isActive = p.id === active.id;
     const state = isActive ? ' | aktiv'
       : (p.endedAt ? ` | beendet am ${fmtDate(p.endedAt + 'T12:00:00')}` : '') + ' | antippen zum Aktivieren';
@@ -5681,7 +5716,7 @@ function renderPlan() {
         <b>${esc(p.name)}</b><small>${p.days.length} Trainingstag${p.days.length === 1 ? '' : 'e'}${openTxt}${estTxt}${state}</small>
       </button>
       <button class="icon-btn" data-action="plan-rename" data-id="${p.id}" aria-label="Umbenennen">✎</button>
-      ${feat('plans-multi') ? `<button class="icon-btn danger" data-action="plan-delete" data-id="${p.id}" aria-label="Plan löschen">🗑</button>` : ''}
+      ${all ? `<button class="icon-btn danger" data-action="plan-delete" data-id="${p.id}" aria-label="Plan löschen">🗑</button>` : ''}
     </div>`;
   }
   const libBtn = `<button class="btn nav lib-open-btn" data-action="lib">📖 Übungsbibliothek
@@ -5963,7 +5998,7 @@ function planCompare(ex, day) {
 function volumeSummary(day) {
   if (!dayIntensity(day)) return '';
   const bw = data.cycle.buildWeeks;
-  const weeks = Array.from({ length: bw }, (_, w) => autoSetsForDay(day, w + 1, false));
+  const weeks = Array.from({ length: bw }, (_, w) => autoSetsForDay(day, w + 1, false, data.volume, false, w === 0 ? introLift(day) : null));  // v469
   const deload = autoSetsForDay(day, 0, true);
   const sum = (m, g) => day.exercises.filter(e => groupOf(e) === g && m.has(e.id)).reduce((a, e) => a + m.get(e.id), 0);
   let h = '<div class="card"><h2>Sätze pro Muskelgruppe</h2><div class="table-wrap"><table class="rir"><tr><th></th>' +
@@ -6302,7 +6337,7 @@ function renderDay({ id }) {
     <h2>Übungen</h2>${dayReorderHtml(day)}`;
   if (dayReorder === day.id) return h;
   const bw = data.cycle.buildWeeks;
-  const autoWeeks = Array.from({ length: bw }, (_, w) => autoSetsForDay(day, w + 1, false));
+  const autoWeeks = Array.from({ length: bw }, (_, w) => autoSetsForDay(day, w + 1, false, data.volume, false, w === 0 ? introLift(day) : null));  // v469
   const autoDeload = autoSetsForDay(day, 0, true);
   const pairs = dayPairs(day.exercises);  // Supersätze (v210)
   day.exercises.forEach((ex, i) => {
@@ -6841,8 +6876,11 @@ function weekPlanHtml(week, deload, only = null) {
   const days = activeDays().filter(d => dayTimes(d, week) && (!only || only.has(d.id)));
   if (!days.length) return '';
   let h = `<h2>${only ? 'Noch offen in dieser Woche' : 'Geplant'}</h2>`;
-  for (const day of days) {
-    const auto = autoSetsForDay(day, w, deload, data.volume);
+  const ci0 = only ? cycleInfo() : null;
+  for (const [di, day] of days.entries()) {
+    // v469: Intro-Woche – laufende Woche: schon gemachte Einheiten + offene Tage davor, sonst Reihenfolge im Plan
+    const intro = !deload && w === 1 ? introLift(day, activeDays(), perWeekAvg(), ci0 ? g => introDone(ci0.cycleStart)(g) + days.slice(0, di).filter(d => hasGroup(d, g)).length : null) : null;
+    const auto = autoSetsForDay(day, w, deload, data.volume, false, intro);
     const items = day.exercises.filter(e => e.name.trim()).map(ex => {
       const n = auto.has(ex.id) ? auto.get(ex.id) : deload ? deloadSets(setsForWeek(ex, bw, bw)) : setsForWeek(ex, w, bw);
       const reps = dayIntensity(day) ? repRangeText(day, ex) : ex.reps;
@@ -7368,6 +7406,18 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 471, date: '2026-12-04', items: [
+    ["Mehr Sätze im Lauf des Zyklus: Hat eine Übung erst einen Satz, bekommt sie den nächsten zusätzlichen Satz der Muskelgruppe zuerst. Erst danach geht es wie bisher reihum."],
+  ] },
+  { v: 470, date: '2026-12-04', items: [
+    ["Neuer Plan: Der Assistent wählt keine zwei Varianten derselben Übung mehr für dasselbe Training, z. B. Latziehen und Latziehen einarmig, Seitheben am Kabel beidarmig und einarmig oder Beinbeuger sitzend und stehend einbeinig. Bestehende Pläne bleiben, wie sie sind."],
+  ] },
+  { v: 469, date: '2026-12-04', items: [
+    ["Intro-Woche: Trainierst du eine Muskelgruppe zwei- oder mehrmals pro Woche, bleibt ihre erste Einheit der Intro-Woche wie bisher, ab der zweiten gibt es schon die Sätze von Woche 2. In Ganzkörperplänen und bei Muskelgruppen, die nur einmal pro Woche dran sind, gelten die Sätze von Woche 2 schon ab der ersten Einheit. Der Tank bleibt in der ganzen Intro-Woche wie bisher."],
+  ] },
+  { v: 468, date: '2026-12-03', items: [
+    ["Pläne im einfachen Modus: Hast du mehr als einen Plan, stehen jetzt alle im Reiter „Plan“. Vorher war dort nur der aktive Plan zu sehen, und ein älterer Plan wirkte wie gelöscht. Antippen aktiviert einen Plan, 🗑 löscht ihn nach zwei Rückfragen."],
+  ] },
   { v: 467, date: '2026-12-03', items: [
     ["Seiten einzeln eintragen geht jetzt bei viel mehr Übungen: bei Kurzhantel- und Kettlebell-Übungen außer Drücken, an Maschinen und Kabelzügen mit getrennten Griffen oder Polstern (auch Brustpresse, Rudermaschine, Beinpresse, Beinstrecker und Beinbeuger) und bei Meadows Row, Landmine Press, Archer-Übungen, Shrimp Squats, Clamshells, Holzhacker und Rotationsmaschine. Den Knopf findest du im Training über den Sätzen."],
   ] },
@@ -8582,7 +8632,8 @@ function draftEntries(day) {
   // (nicht im Deload und nicht bei eigenen Plänen)
   const adapt = !draft.deload && !draft.own && nutTrainAdapt();
   draft.nutAdapt = adapt;
-  const auto = autoSetsForDay(day, setsWeek, draft.deload, data.volume, adapt);
+  const intro = draft.week === 1 && !draft.deload ? introLift(day, activeDays(), perWeekAvg(), introDone(draft.cycleStart)) : null;  // v469
+  const auto = autoSetsForDay(day, setsWeek, draft.deload, data.volume, adapt, intro);
   const exs = day.exercises.filter(e => e.name.trim());
   const nList = exs.map(x => {
     const n = auto.has(x.id) ? auto.get(x.id) : setsForWeek(x, draft.deload ? bw : setsWeek, bw, adapt);

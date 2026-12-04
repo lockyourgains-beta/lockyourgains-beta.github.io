@@ -291,8 +291,12 @@ let wiz = null;  // Entwurf des Assistenten – erst „Plan speichern“ schrei
 // sind dieselbe Bewegung, „Bankdrücken Flachbank“ und „Bankdrücken Schrägmaschine“ nicht
 const MOVE_STRIP = /\([^)]*\)|\b(langhantel|kurzhantel|kettlebell|sz-stange|kabelzug|maschine|multipresse|kniend|sitzend|stehend|liegend)\b/g;
 // praktisch dieselbe Bewegung unter anderem Namen
-const MOVE_SAME = [[/^kreuzheben gestreckte beine$/, 'kreuzheben rumanisch'], [/^glute bridge$/, 'hip thrust']];
-const moveKey = name => { const k = norm(name).replace(MOVE_STRIP, ' ').replace(/\s+/g, ' ').trim(); const s = MOVE_SAME.find(([re]) => re.test(k)); return s ? s[1] : k; };
+// v470 (User 2026-12-04, Latziehen und Latziehen einarmig im selben Training): auch einseitig, Griff, Griffbreite und Winkel
+// zählen nicht als andere Bewegung („Rudern breit“ bleibt eigene Bewegung für den oberen Rücken); alle Latzug- bzw. Klimmzug-Varianten
+// sind je eine Bewegung
+const MOVE_MOD = /\b(einarmig|einbeinig|beidarmig|untergriff|neutralgriff|enger griff|eng|mittelbreit|mit zusatzgewicht|assistiert|mit band|horizontal|vertikal|gehend|ruckwarts)\b|45°/g;
+const MOVE_SAME = [[/^kreuzheben gestreckte beine$/, 'kreuzheben rumanisch'], [/^glute bridge$/, 'hip thrust'], [/^latziehen\b/, 'latziehen'], [/^klimmzuge\b/, 'klimmzuge']];
+const moveKey = name => { const k = norm(name).replace(MOVE_STRIP, ' ').replace(MOVE_MOD, ' ').replace(/\s+/g, ' ').trim(); const s = MOVE_SAME.find(([re]) => re.test(k)); return s ? s[1] : k; };
 
 const byKind = names => [...names].sort((a, b) => KIND_ORDER[kindOf({ name: a })] - KIND_ORDER[kindOf({ name: b })]);
 const uniqueNames = names => names.filter((n, i) => names.findIndex(m => nameKey(m) === nameKey(n)) === i);
@@ -1719,7 +1723,7 @@ function renderWizard() {
   const pmemo = new Map(), pairsOf = d => pmemo.get(d) || pmemo.set(d, dayPairs(d.exercises, wizSsAsk())).get(d);
   for (const [di, day] of all.entries()) {
     if (di !== pdi) continue;
-    const weeks = [1, 2, 3, 4].map(w => autoSetsForDay(day, w, false, wiz.volume));
+    const weeks = [1, 2, 3, 4].map(w => autoSetsForDay(day, w, false, wiz.volume, false, w === 1 ? introLift(day, all, wiz.volDiv) : null));  // v469
     const dl = autoSetsForDay(day, 0, true, wiz.volume);
     const open = e => wiz.swapOpen && wiz.swapOpen.d === di && nameKey(wiz.swapOpen.n) === nameKey(e.name);
     // v267 (User 2026-11-14): Sätze und Dauer je Woche als kleine Tabelle oben, je Übung die Sätze mit Wochen-Beschriftung
@@ -1727,7 +1731,7 @@ function renderWizard() {
     const mins = m => m ? `${Math.max(5, Math.round(m / 5) * 5)} min` : '–';
     const sums = weeks.map(m => [...m.values()].reduce((a, b) => a + b, 0)).concat([[...dl.values()].reduce((a, b) => a + b, 0)]);
     // v372: wie angeschrieben ohne Aufwärmen (reine Trainingszeit wie beim Zeitrahmen); vorher wurde das Aufwärmen mitgezählt
-    const durs = [1, 2, 3, 4].map(w => estDuration(day, w, { volume: wiz.volume }, false, false)).concat([estDuration(day, 4, { volume: wiz.volume }, true, false)]);
+    const durs = [1, 2, 3, 4].map(w => estDuration(day, w, { volume: wiz.volume, introFor: d => introLift(d, all, wiz.volDiv) }, false, false)).concat([estDuration(day, 4, { volume: wiz.volume }, true, false)]);
     h += `<div class="card"><h2>${esc(day.name)}</h2>
       <table class="wiz-sum"><tr><th></th>${WL.map(l => `<th>${l}</th>`).join('')}</tr>
         <tr><td>Sätze</td>${sums.map(v => `<td>${v}</td>`).join('')}</tr>

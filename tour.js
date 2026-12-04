@@ -87,7 +87,7 @@ const TOURS = {
   plan: [
     { id: 'plan-list', sel: '.plan-row.active', title: 'Dein Plan',
       text: () => 'Hier steht dein aktiver Plan mit der geschätzten Dauer pro Training. Mit ✎ benennst du ihn um.'
-        + (feat('plans-multi') ? ' Hast du mehrere Pläne, aktivierst du einen anderen durch Antippen.' : '') },
+        + (feat('plans-multi') || (typeof plansAll === 'function' && plansAll()) ? ' Hast du mehrere Pläne, aktivierst du einen anderen durch Antippen.' : '') },
     { id: 'plan-new', sel: '[data-action="wiz-start"]', title: 'Neuen Plan erstellen',
       text: 'Der Assistent stellt dir Schritt für Schritt einen neuen Plan zusammen, automatisch passend zu dir oder aus deinem eigenen Plan.' },
     { id: 'plan-import', sel: '.tp-open-btn', title: 'Plan aus einer Tabelle',
