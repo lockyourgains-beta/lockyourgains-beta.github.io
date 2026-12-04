@@ -1543,11 +1543,29 @@ function reviewTeaser(r) {
     r.kg >= 1000 ? `${reviewTons(r.kg)} t bewegt` : null].filter(Boolean).join(' | ');
 }
 
-// Startseite: Deload steht an, noch kein Deload-Training in diesem Zyklus, nicht ausgeblendet
+// v474 (User 2026-12-04): Rückblick öffnet sich von selbst, sobald das letzte reguläre Training des Zyklus gespeichert ist
+// (danach Deload-Woche bzw. bei „Pause statt Deload“ die Pause). Rückgabe: Zyklus-Kennung oder null
+function reviewDueAfter(s) {
+  if (!s || !s.cycleStart || s.deload || s.light || !hasActivePlan() || ownPlan()) return null;
+  if (typeof nutSync === 'function') nutSync();  // z. B. Minicut vorbei -> Deload
+  const ci = cycleInfo();
+  const end = (ci.deload && ci.cycleStart === s.cycleStart) || (restDeload() && ci.cycleStart !== s.cycleStart && !!restBreak(true));
+  if (!end) return null;
+  const r = cycleReview(s.cycleStart);
+  return r && r.trainings >= 2 ? s.cycleStart : null;
+}
+// Zyklus, dessen Rückblick die Startseite gerade anbieten kann: Deload steht an bzw. Pause statt Deload läuft
+function reviewDueCycle() {
+  const ci = cycleInfo();
+  if (ci.deload) return data.sessions.some(s => s.cycleStart === ci.cycleStart && s.deload && !s.light) ? null : ci.cycleStart;
+  if (restDeload() && restBreak(true)) { const last = sessionsNewestFirst().find(s => findDay(s.dayId)); return last ? last.cycleStart : null; }
+  return null;
+}
+// Startseite: Deload steht an (bzw. Pause statt Deload läuft), noch kein Deload-Training in diesem Zyklus, nicht ausgeblendet
 function reviewStartCard() {
   if (!hasActivePlan() || ownPlan()) return '';
-  const ci = cycleInfo(), cs = ci.cycleStart;
-  if (!ci.deload || data.reviewHidden === cs || data.sessions.some(s => s.cycleStart === cs && s.deload && !s.light)) return '';
+  const cs = reviewDueCycle();
+  if (!cs || data.reviewHidden === cs) return '';
   const r = cycleReview(cs);
   if (!r || r.trainings < 2) return '';
   return `<div class="card review-card"><p class="review-kicker">🏁 Zyklus ${r.no} geschafft</p>
@@ -1556,14 +1574,14 @@ function reviewStartCard() {
       <button class="btn link" data-action="review-hide" data-cs="${esc(cs)}">Ausblenden</button></div>`;
 }
 
-function renderCycleReview({ cs }) {
+function renderCycleReview({ cs, after, won }) {
   const r = cycleReview(cs);
   if (!r) return '<p class="hint">Für diesen Zyklus gibt es keine Trainings.</p>';
   const simple = !feat('tr-rir-input');
   const tile = (icon, big, small) => `<div class="review-tile"><span class="review-icon" aria-hidden="true">${icon}</span><b>${big}</b><small>${small}</small></div>`;
   const hours = r.minutes >= 60 ? `${fmtNum(round1(r.minutes / 60))} Std.` : `${r.minutes} min`;
   const cars = Math.round(r.kg / 1000 / CAR_TONS);
-  let h = `<div class="card review-head"><p class="review-kicker">🏁 Zyklus ${r.no}</p>
+  let h = `<div class="card review-head"><p class="review-kicker">🏁 Zyklus ${r.no}${after ? ' geschafft' : ''}</p>
       <h2>Stark gemacht</h2>
       <p class="hint">${r.weeks} Woche${r.weeks === 1 ? '' : 'n'} Aufbau, ${r.trainings} Trainings${r.minutes ? ` und ${hours} Training` : ''}.
         Das hast du in diesem Zyklus geschafft:</p></div>
@@ -1598,8 +1616,14 @@ function renderCycleReview({ cs }) {
     h += `<div class="card deload-note"><p><b>😮‍💨 Jetzt kommt die Deload-Woche.</b> Halbe Sätze und etwas leichter. Dein Körper
       verarbeitet jetzt den Trainingsreiz, danach geht es stärker in den nächsten Zyklus. Beim ersten Deload-Training fragt dich die
       App kurz, wie sich der Zyklus angefühlt hat.</p></div>
-      <button class="btn primary" data-action="tab" data-tab="start">Zum Training</button>`;
+      ${after ? '' : '<button class="btn primary" data-action="tab" data-tab="start">Zum Training</button>'}`;
+  } else if (after && restDeload()) {
+    h += `<div class="card deload-note"><p><b>😮‍💨 Jetzt kommt deine Pause.</b> ${RB_MIN} bis ${RB_MAX} Tage ganz ohne Training. Dein Körper
+      verarbeitet jetzt den Trainingsreiz, danach geht es stärker in den nächsten Zyklus.</p></div>`;
   }
+  // v474: direkt nach dem letzten regulären Training geöffnet – weiter zum heutigen Training (Rekorde, Erfolge)
+  if (after) h += `<button class="btn primary" data-action="review-session" data-id="${esc(after)}">Dein heutiges Training ansehen</button>
+      <button class="btn outline" data-action="tab" data-tab="start">Zur Startseite</button>`;
   return h;
 }
 
@@ -1621,4 +1645,5 @@ views.cyclereview = { title: 'Zyklus-Rückblick', tab: p => p.from === 'history'
 Object.assign(actions, {
   'review-open': el => go('cyclereview', { cs: el.dataset.cs, from: el.dataset.from || 'start' }),
   'review-hide': el => { data.reviewHidden = el.dataset.cs; saveData(); render(); },
+  'review-session': el => go('session', { id: el.dataset.id, fresh: (current.params && current.params.won) || [] }),  // v474
 });

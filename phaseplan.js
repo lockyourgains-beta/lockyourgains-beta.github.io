@@ -240,7 +240,7 @@ function ppSync() {
   const next = rest[0] || { phase: 'recomp', pace: 'maint' };
   const kg = nutWeight() != null ? nutWeight() : n.startKg;
   const nn = nutBeginPhase({ ...n, pace: next.pace, round: 1, weeks: next.weeks || n.weeks,
-    goalKg: next.phase === 'recomp' ? null : p.goalKg, trainAdapt: n.trainAdapt == null ? true : n.trainAdapt }, next.phase, kg);
+    goalKg: next.phase === 'recomp' ? null : p.goalKg, trainAdapt: n.trainAdapt == null ? feat('nut-train-q') : n.trainAdapt }, next.phase, kg);
   nn.plan = rest.length ? { ...p, phases: rest } : null;
   nn.planNote = { from: { phase: n.phase, pace: n.pace, brk: !!p.phases[0].brk }, to: { phase: next.phase, pace: next.pace, brk: !!next.brk }, end: !rest.length, date: T };
   data.nutrition = nn;
@@ -430,7 +430,7 @@ function ppApply(d) {
   const goalFor = ph => ph.phase === 'recomp' ? null : goal;
   if (first.phase !== n.phase || d.from0 !== n.since) {
     n = nutBeginPhase({ ...n, pace: first.pace, weeks: first.weeks || n.weeks, round: 1, goalKg: goalFor(first),
-      trainAdapt: n.trainAdapt == null ? true : n.trainAdapt }, first.phase, kg);
+      trainAdapt: n.trainAdapt == null ? feat('nut-train-q') : n.trainAdapt }, first.phase, kg);
   } else {
     const paceChanged = n.pace !== first.pace;
     n = { ...n, pace: first.pace, goalKg: goalFor(first), ...(first.phase === 'minicut' ? { weeks: first.weeks || n.weeks } : {}), ...(paceChanged ? { kcalOwn: null } : {}) };

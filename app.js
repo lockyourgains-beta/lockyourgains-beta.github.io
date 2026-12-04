@@ -117,7 +117,7 @@ const ownPlan = () => !!activePlan().own;
 function newPlan(name, days = []) {
   return {
     id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, days, volume: defaultVolume(), rirPlan: {},
-    progression: { volume: true, load: true }, weekProgression: {}, perWeek: 1,
+    progression: { volume: true, load: true }, weekProgression: {}, perWeek: 1, feelMig: 1,
   };
 }
 
@@ -153,6 +153,7 @@ function upgradeData(d) {
     if (!p.progression) p.progression = { volume: true, load: true };
     if (!p.weekProgression) p.weekProgression = {};
     if (!p.volExtra) p.volExtra = {};  // Muskelgruppe -> [Intro…W4]: so viele Tage bekommen 1 Satz mehr
+    if (typeof feelMigrate === 'function') feelMigrate(p);  // v473: Zyklus-Frage nur noch ±0,5, Rest als eigene Verschiebung
     if (![1, 2].includes(p.perWeek)) p.perWeek = 1;  // wie oft jeder Trainingstag pro Woche absolviert wird
     if (p.rotate != null && !(p.rotate >= 1)) delete p.rotate;  // Wechsel-Plan: Trainings pro Woche (siehe dayTimes)
   }
@@ -1616,14 +1617,28 @@ const KIND_OFFSET = { compound: 0.5, normal: 0, assist: -0.5 };
 // Übungen des Plans, summiert über die Zyklen (Claudes Grenze: insgesamt höchstens ±2), nie unter 0 (siehe rirRange).
 // Gefragt beim ersten Deload-Training (dann spürt man die Belastung noch voll), wirksam erst ab dem nächsten Zyklus:
 // plan.feelLog [{ cs: Zyklus, step }] zählt nur für spätere Zyklen. plan.rirAdj = schon verrechnete Anpassung aus v171.
-const FEEL_STEP = 0.5, FEEL_MAX = 2;
+/* v473 (User 2026-12-04): die Frage passt nur noch einmal je Richtung automatisch an (±0,5). Wer danach wieder in dieselbe Richtung
+   antwortet, wird auf den Plan-Reiter verwiesen (Zyklus, Deload und Intensität → „Tank anpassen“): plan.rirShift = selbst eingestellte
+   Verschiebung in 0,5-Schritten (RIR_SHIFT_MIN … RIR_SHIFT_MAX). Ältere Pläne: was die Frage bisher über ±0,5 hinaus angepasst hatte
+   (bis ±2, dazu plan.rirAdj aus v171), steht nach der Umstellung (feelMig) in rirShift – der Tank bleibt also gleich. */
+const FEEL_STEP = 0.5, FEEL_MAX = 0.5, FEEL_OLD_MAX = 2, RIR_SHIFT_MIN = -1, RIR_SHIFT_MAX = 2;
+const feelFold = (log, start, max, skip = null) => (log || []).reduce((a, e) => e.cs && e.cs !== skip ? Math.max(-max, Math.min(max, a + e.step)) : a, start);
+function feelMigrate(p) {
+  if (p.feelMig) return;
+  p.feelMig = 1;
+  const extra = feelFold(p.feelLog, p.rirAdj || 0, FEEL_OLD_MAX) - feelFold(p.feelLog, 0, FEEL_MAX);
+  if (extra) p.rirShift = (p.rirShift || 0) + extra;
+  delete p.rirAdj;
+}
+// nur der Anteil aus der Frage (ohne den laufenden Zyklus, die Antwort gilt erst ab dem nächsten)
+function rirFeelOnly(p = activePlan()) {
+  if (!p || !(p.feelLog || []).length) return 0;
+  return feelFold(p.feelLog, 0, FEEL_MAX, cycleInfo().cycleStart);
+}
+// gesamte Verschiebung des Tanks: Frage + selbst eingestellt
 function rirFeelAdj() {
   const p = activePlan();
-  if (!p || !(p.rirAdj || (p.feelLog || []).length)) return 0;
-  const cur = cycleInfo().cycleStart;
-  let adj = p.rirAdj || 0;
-  for (const e of p.feelLog || []) if (e.cs && e.cs !== cur) adj = Math.max(-FEEL_MAX, Math.min(FEEL_MAX, adj + e.step));
-  return adj;
+  return p ? rirFeelOnly(p) + (p.rirShift || 0) : 0;
 }
 const COMPOUND = /^(kniebeugen|frontkniebeugen|bankdrucken[^(]*\(langhantel|kreuzheben|schulterdrucken langhantel|rudern langhantel|umsetzen|reissen)/;  // v412: Dips sind normale Übungen
 const ASSIST = /curls|bizeps|seitheben|frontheben|trizeps|kickbacks|stirndrucken|beinstrecker|beinbeuger|butterfly|fliegende|crossover|wadenheben|face pulls|reverse|crunches|sit-ups|beinheben|knieheben|plank|seitstutz|russian|bauchroller|rotation|holzhacker|shrugs|abduktoren|adduktoren|handgelenk|uberzuge|glute|sissy/;
@@ -1807,6 +1822,17 @@ function rirLowNote(tables) {
     werden dann oft verfehlt, und die Erholung dauert länger. Assistenzübungen liegen noch 0,5 darunter. Für die meisten passen 1–2 im Tank.`;
 }
 
+// v473 (User 2026-12-04): Tank für alle Übungen selbst verschieben (plan.rirShift), dazu der Anteil aus der Zyklus-Frage
+function rirShiftHtml(p) {
+  const sh = p.rirShift || 0, feel = rirFeelOnly(p), sgn = v => (v > 0 ? '+' : '−') + fmtNum(Math.abs(v));
+  return `<div class="rir-shift"><p class="lbl">Tank anpassen</p>
+      <p class="hint">Fühlt sich das Training dauerhaft zu schwer oder zu leicht an, verschiebst du hier den Tank aller Übungen. Mehr im Tank macht es leichter.</p>
+      <div class="rir-shift-row"><button class="btn small" data-action="rir-shift" data-d="-0.5" ${sh <= RIR_SHIFT_MIN ? 'disabled' : ''}>− ${fmtNum(0.5)}</button>
+        <b>${sh ? sgn(sh) : '±0'}</b>
+        <button class="btn small" data-action="rir-shift" data-d="0.5" ${sh >= RIR_SHIFT_MAX ? 'disabled' : ''}>+ ${fmtNum(0.5)}</button></div>
+      <p class="hint nut-small">Von ${sgn(RIR_SHIFT_MIN)} bis ${sgn(RIR_SHIFT_MAX)}, gilt ab sofort. Unter 0 geht der Tank nie.</p>
+      ${feel ? `<p class="hint nut-small">Dazu ${sgn(feel)} aus deiner Antwort am Zyklusende.</p>` : ''}</div>`;
+}
 function planIntensityCard(bw) {
   const p = activePlan();
   if (!p || p.own || !p.days.length) return '';
@@ -1814,7 +1840,7 @@ function planIntensityCard(bw) {
   const low = p.rirMode === 'table' ? rirLowNote(Object.values(p.rirPlan || {})) : '';
   if (p.rirMode === 'table') return `<div class="int-card"><p class="lbl">Intensität</p><p class="hint">Dieser Plan nutzt eine selbst bearbeitete Tank-Tabelle.</p>
       ${low ? `<p class="hint rir-low">${low}</p>` : ''}
-      <button class="btn small" data-action="plan-rir-auto">Auf automatische Werte umstellen</button></div>`;
+      <button class="btn small" data-action="plan-rir-auto">Auf automatische Werte umstellen</button>${rirShiftHtml(p)}</div>`;
   if (!feat('tr-rir-input')) return '';  // Einfach: läuft im Hintergrund mit „Deutlich“
   const prev = [...Array(Math.max(1, Math.min(bw, 8)))].map((_, i) => `${i ? 'W' + (i + 1) : 'Intro'} ${fmtNum(rirAutoRange('normal', i + 1, p)[0])}`).join(' | ');
   // v360 (User): keine Auswahl des Verlaufs mehr, Standard „Deutlich“. Ältere Pläne mit anderem Verlauf können umstellen.
@@ -1824,7 +1850,7 @@ function planIntensityCard(bw) {
         <button class="btn small" data-action="plan-course" data-k="strong">Auf den Standard umstellen</button>` : ''}
       <p class="hint">${esc(RIR_COURSES[c].text)}</p>
       ${p.rirStyle ? `<p class="hint">Dazu 0,5 ${p.rirStyle > 0 ? 'mehr' : 'weniger'} im Tank aus der Volumen-Variante „${p.volStyle === 'hard' ? 'Beides' : p.rirStyle > 0 ? 'Mehr Volumen' : 'Weniger Volumen'}“${p.rirStyle < 0 ? ' (alle Übungen mindestens 0,5)' : ''}.</p>` : ''}
-      <p class="hint">Tank normaler Übungen: ${prev}.</p></div>`;
+      <p class="hint">Tank normaler Übungen: ${prev}.</p>${rirShiftHtml(p)}</div>`;
 }
 
 function rirTable(buildWeeks) {
@@ -7406,6 +7432,16 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 474, date: '2026-12-04', items: [
+    ["Zyklus-Rückblick: Speicherst du das letzte reguläre Training eines Zyklus, öffnet sich jetzt gleich der Rückblick mit deinen Bestleistungen und Fortschritten. Von dort geht es weiter zu deinem heutigen Training. Bei „Pause statt Deload“ gibt es den Rückblick jetzt auch."],
+  ] },
+  { v: 473, date: '2026-12-04', items: [
+    ["Antwort am Zyklusende: Die App passt den Tank nur noch einmal je Richtung automatisch an (0,5 Wdh.). Fühlt sich das Training danach weiter zu schwer oder zu leicht an, stellst du den Tank selbst ein: Reiter Plan, „Zyklus, Deload und Intensität“, „Tank anpassen“. Was die Antworten bisher darüber hinaus angepasst hatten, steht dort schon, dein Tank bleibt also gleich.", "tr-rir-input"],
+    ["Frage am Zyklusende: Die App macht den nächsten Zyklus nur noch einmal leichter oder fordernder. Fühlt sich das Training danach weiter zu schwer oder zu leicht an, kannst du es im Modus Standard selbst einstellen.", "!tr-rir-input"],
+  ] },
+  { v: 472, date: '2026-12-04', items: [
+    ["Diät im Modus Einfach: Dein Trainingsplan läuft jetzt ganz normal weiter, ohne Anpassung an die Diät.", "!nut-train-q"],
+  ] },
   { v: 471, date: '2026-12-04', items: [
     ["Mehr Sätze im Lauf des Zyklus: Hat eine Übung erst einen Satz, bekommt sie den nächsten zusätzlichen Satz der Muskelgruppe zuerst. Erst danach geht es wie bisher reihum."],
   ] },
@@ -8452,15 +8488,18 @@ function feelInfo(id) {
 function renderCycleFeel({ id, late }) {
   const adj = rirFeelAdj(), rir = feat('tr-rir-input');
   const opt = (m, title, text) => `<button class="split-opt freq-opt" data-action="cycle-feel" data-m="${m}"><b>${title}</b><small>${text}</small></button>`;
-  const atMax = adj >= FEEL_MAX, atMin = adj <= -FEEL_MAX;
+  // v473: automatisch nur einmal je Richtung (±0,5), danach Verweis auf den Plan-Reiter (Einfach: auf den Modus Standard)
+  const feel = rirFeelOnly(), atMax = feel >= FEEL_MAX, atMin = feel <= -FEEL_MAX;
+  const self = w => feat('cycle-adjust') ? `Fühlt sich das Training dauerhaft zu ${w} an, stell den Tank selbst ein: Reiter Plan, „Zyklus, Deload und Intensität“, „Tank anpassen“.`
+    : `Fühlt sich das Training dauerhaft zu ${w} an, kannst du den Tank im Modus Standard selbst einstellen (Reiter Plan, „Zyklus, Deload und Intensität“).`;
   return `<div class="card wiz-q">
       <p class="sub">${esc(findDay(id).name)}</p>
       <div class="wiz-q-head"><span class="wiz-q-icon" aria-hidden="true">🏁</span><h2>${late ? 'Zyklus geschafft.' : 'Gleich kommt die Deload-Woche.'} Wie hat sich das Training in diesem Zyklus angefühlt?</h2></div>
       <p class="hint wiz-q-explain">${late ? 'Danach richtet die App den neuen Zyklus aus.'
         : 'Jetzt spürst du die Belastung noch am deutlichsten. Deine Antwort gilt ab der nächsten Intro-Woche. Die Deload-Woche bleibt, wie sie ist.'}${rir && adj ? ` Bisher angepasst: ${adj > 0 ? '+' : '−'}${fmtNum(Math.abs(adj))} Wdh. im Tank.` : ''}</p>
-      ${opt('hard', 'Zu schwer', atMax ? 'Mehr Luft gibt die App nicht dazu, sie ist schon an ihrer Grenze. Es bleibt wie im letzten Zyklus.'
+      ${opt('hard', 'Zu schwer', atMax ? `Die App hat schon einmal leichter gemacht und ändert nichts weiter. ${self('schwer')}`
         : rir ? 'Im neuen Zyklus bleibt in jedem Satz 0,5 Wdh. mehr im Tank.' : 'Der neue Zyklus wird etwas leichter.')}
-      ${opt('easy', 'Zu leicht', atMin ? 'Näher ans Muskelversagen geht die App nicht, sie ist schon an ihrer Grenze. Es bleibt wie im letzten Zyklus.'
+      ${opt('easy', 'Zu leicht', atMin ? `Die App hat schon einmal fordernder gemacht und ändert nichts weiter. ${self('leicht')}`
         : rir ? 'Im neuen Zyklus bleibt in jedem Satz 0,5 Wdh. weniger im Tank (nie unter 0).' : 'Der neue Zyklus wird etwas fordernder.')}
       ${opt('ok', 'Passt so', 'Alles bleibt wie im letzten Zyklus.')}
     </div>`;
@@ -9255,6 +9294,9 @@ function saveTraining() {
   draft = null;
   saveDraft();
   toast('Training gespeichert ✔');
+  // v474 (User 2026-12-04): letztes reguläres Training des Zyklus -> gleich der Zyklus-Rückblick (einmal; die Startseiten-Karte entfällt dann)
+  const rv = typeof reviewDueAfter === 'function' ? reviewDueAfter(session) : null;
+  if (rv) { data.reviewHidden = rv; saveData(); go('cyclereview', { cs: rv, from: 'start', after: session.id, won: fresh }); return; }
   go('session', { id: session.id, fresh });
 }
 
@@ -9577,6 +9619,13 @@ const actions = {
   },
   // Muskelgruppe auf-/zuklappen (Liste wird erst beim Aufklappen gezeichnet)
   'plan-course': el => { activePlan().rirCourse = el.dataset.k; saveData(); render(); },
+  'rir-shift': el => {  // v473
+    const p = activePlan(), v = Math.round(((p.rirShift || 0) + Number(el.dataset.d)) * 2) / 2;
+    p.rirShift = Math.max(RIR_SHIFT_MIN, Math.min(RIR_SHIFT_MAX, v));
+    if (!p.rirShift) delete p.rirShift;
+    saveData(); render();
+    toast(Number(el.dataset.d) > 0 ? 'Mehr im Tank, das Training wird leichter' : 'Weniger im Tank, das Training wird fordernder');
+  },
   'plan-rir-auto': () => {
     if (!askOk('Auf automatische Tank-Werte umstellen? Deine eigene Tabelle wird dabei nicht mehr verwendet.')) return;
     Object.assign(activePlan(), { rirMode: 'auto', rirCourse: 'strong', rirStyle: 0, rirPlan: {} }); saveData(); render();
@@ -9684,9 +9733,12 @@ const actions = {
   'cycle-feel': el => {
     const p = activePlan(), m = el.dataset.m, { id, cs, late } = current.params;
     const step = m === 'hard' ? FEEL_STEP : m === 'easy' ? -FEEL_STEP : 0;
+    const before = rirFeelOnly(p);  // v473: an der Grenze ändert die Antwort nichts mehr
+    const atLimit = step && Math.abs(before + step) > FEEL_MAX;
     p.feelLog = [...(p.feelLog || []), { cs, step, m, at: todayISO() }];
     saveData();
-    if (step) toast(`${late ? 'Der neue' : 'Der nächste'} Zyklus wird etwas ${m === 'hard' ? 'leichter' : 'fordernder'}`);
+    if (atLimit) toast(feat('cycle-adjust') ? 'Den Tank stellst du jetzt selbst ein: Plan, „Zyklus, Deload und Intensität“' : 'Die App ändert nichts weiter. Selbst einstellen geht im Modus Standard.');
+    else if (step) toast(`${late ? 'Der neue' : 'Der nächste'} Zyklus wird etwas ${m === 'hard' ? 'leichter' : 'fordernder'}`);
     beginCheck(id);
   },
   'entry-week': el => go('entryweek', { ...current.params, w: el.dataset.w }),
@@ -11856,7 +11908,7 @@ actions['welcome-train'] = el => { welc.trainAdapt = el.dataset.v === '1'; welco
 
 actions['welcome-done'] = () => {
   if (welc.phase == null) { alert('Bitte wähle dein Ernährungsziel oder „Später festlegen“.'); return; }
-  if ((welc.phase === 'diet' || welc.phase === 'minicut') && welc.trainAdapt == null && !feat('nut-train-q')) welc.trainAdapt = true;
+  if ((welc.phase === 'diet' || welc.phase === 'minicut') && welc.trainAdapt == null && !feat('nut-train-q')) welc.trainAdapt = false;  // v472: Einfach ohne Anpassung
   if ((welc.phase === 'diet' || welc.phase === 'minicut') && welc.trainAdapt == null) {
     alert('Bitte noch auswählen, ob dein Trainingsplan an dein Ernährungsziel angepasst werden soll.');
     return;

@@ -160,9 +160,10 @@ function nutPace(n, kg) {
 // Minicut-Abschnitt: 'cut' (Defizit), 'maint' (Erhaltungswoche danach), 'done'
 // Training an Diät/Minicut angepasst (n.trainAdapt, beim Einrichten gefragt): Regel v229 siehe dietRirRange/dietVolWeek (app.js)
 // – nur während des Defizits (nicht in der Erhaltungswoche)
+// v472 (User 2026-12-04): im Modus „Einfach“ wird das Training nie angepasst (auch wenn trainAdapt noch aus der früheren Vorbelegung an ist)
 function nutTrainAdapt() {
   const n = data.nutrition;
-  if (!n || !n.trainAdapt || nutPaused(n)) return false;
+  if (!n || !n.trainAdapt || nutPaused(n) || !feat('nut-train-q')) return false;
   return n.phase === 'diet' || (n.phase === 'minicut' && nutMinicutStage(n) === 'cut');
 }
 
@@ -171,7 +172,7 @@ const NUT_ADAPT_TEXT = 'Das Volumen startet in der Intro-Woche auf dem Stand, de
 // Frage beim Einrichten von Diät und Minicut
 function nutTrainQuestion(d, action = 'nut-train-pick') {
   if (d.phase !== 'diet' && d.phase !== 'minicut') return '';
-  if (!feat('nut-train-q')) return '';  // Einfach: Training wird automatisch angepasst
+  if (!feat('nut-train-q')) return '';  // Einfach: Training wird nicht angepasst (v472, vorher automatisch)
   const opt = (v, title, text) => `<button class="split-opt ${d.trainAdapt === v ? 'on' : ''}" data-action="${action}" data-v="${v ? 1 : 0}">
       <b>${title}</b><small>${text}</small></button>`;
   const own = data.plans.length && hasActivePlan() && ownPlan();
@@ -1388,7 +1389,7 @@ function nutPauseCard(n) {
     const p = n.pause || {};
     return `<div class="card nut-pause"><p><b>⏸ ${NUT_PHASES[n.phase].label} unterbrechen</b></p>
       <p class="hint nut-small">Zum Beispiel im Urlaub. In dieser Zeit gibt es kein Tagesziel und keine Hinweise, und was du einträgst oder wiegst,
-        zählt nicht für die Kalorienvorschläge.${n.trainAdapt ? ' Dein Training läuft in der Zeit ohne die Diät-Anpassung.' : ''}
+        zählt nicht für die Kalorienvorschläge.${n.trainAdapt && feat('nut-train-q') ? ' Dein Training läuft in der Zeit ohne die Diät-Anpassung.' : ''}
         Ohne Enddatum läuft die Unterbrechung, bis du sie beendest.</p>
       <label class="row"><span>Von</span><input class="inp date" id="nut-pause-from" type="date" value="${p.from || todayISO()}" min="${n.since}"></label>
       <label class="row"><span>Bis (optional)</span><input class="inp date" id="nut-pause-to" type="date" value="${p.to || ''}" min="${n.since}"></label>
@@ -1511,6 +1512,7 @@ function nutExplain(n, c, kg) {
 // Karte „Training angepasst / unverändert“ (Diät und Minicut); v386 (User): Erklärung hinter „ⓘ Was ändert sich?“
 function nutTrainCard(n) {
   if (n.phase !== 'diet' && n.phase !== 'minicut') return '';
+  if (!feat('nut-train-q')) return '';  // v472: Einfach – Training läuft immer wie im Plan, keine Karte
   return `<div class="card nut-train">
         <p><b>🏋️ Training ${n.trainAdapt ? (n.phase === 'minicut' ? 'an den Minicut' : 'an die Diät') + ' angepasst' : 'läuft unverändert'}</b></p>
         <details class="nut-more nut-train-more"><summary>ⓘ ${n.trainAdapt ? 'Was ändert sich?' : 'Was würde sich ändern?'}</summary>
@@ -1808,7 +1810,7 @@ Object.assign(actions, {
   },
   'nut-save': () => {
     const d = nutNumbers(nutDraft);
-    if ((d.phase === 'diet' || d.phase === 'minicut') && d.trainAdapt == null && !feat('nut-train-q')) d.trainAdapt = true;
+    if ((d.phase === 'diet' || d.phase === 'minicut') && d.trainAdapt == null && !feat('nut-train-q')) d.trainAdapt = false;  // v472: Einfach ohne Anpassung
     if ((d.phase === 'diet' || d.phase === 'minicut') && d.trainAdapt == null) {
       alert('Bitte noch auswählen, ob dein Trainingsplan an dein Ernährungsziel angepasst werden soll.');
       return;
