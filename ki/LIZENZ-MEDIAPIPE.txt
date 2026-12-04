@@ -1,0 +1,8 @@
+Automatische Technikkontrolle (Körpererkennung) in diesem Ordner:
+
+MediaPipe Tasks Vision 0.10.14 (vision_bundle.mjs, vision_wasm_internal.js, vision_wasm_internal.wasm)
+und das Modell „Pose Landmarker (full)“ (pose_landmarker_full.task).
+Copyright Google LLC. Lizenz: Apache License 2.0 – https://www.apache.org/licenses/LICENSE-2.0
+Quelle: https://www.npmjs.com/package/@mediapipe/tasks-vision und https://developers.google.com/mediapipe/solutions/vision/pose_landmarker
+
+Die Dateien werden unverändert weitergegeben. Die Auswertung läuft vollständig auf dem Gerät, Videos werden nicht übertragen.
