@@ -6722,7 +6722,7 @@ function renderLibEx({ name }) {
     <div class="card">
       <h2>Ausführung</h2>
       <ol class="lib-steps">${(t.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-      ${t.tips && t.tips.length ? `<h2>Darauf achten</h2><ul class="lib-tips">${t.tips.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+      ${(tips => tips.length ? `<h2>Darauf achten</h2><ul class="lib-tips">${tips.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '')(libTips(t, groupOf(planExercise(name) || { name })))}
       <p class="hint lib-muscles"><b>Zielmuskel:</b> ${group || '–'}${t.also ? ` | <b>mit dabei:</b> ${esc(t.also)}` : ''}</p>
     </div>
     ${typeof guideHtml === 'function' ? guideHtml(e.name, e.pattern) : ''}
@@ -6731,6 +6731,9 @@ function renderLibEx({ name }) {
       : '<p class="hint">Die Figur zeigt das Bewegungsprinzip. Bei Unsicherheit lass dir die Übung im Studio zeigen.</p>'}`;
 }
 
+// v482 (User 2026-12-07): bei allen Brustübungen (Gruppe Brust, auch eigene Übungen) der Hinweis, dass die Schulterblätter leicht mitwandern
+const CHEST_SCAP_TIP = 'Die Schulterblätter sollten leicht mitwandern: Beim Drücken oder Zusammenführen gehen sie etwas mit nach vorn, beim Zurückgehen wieder nach hinten. Halte sie nicht starr zusammengepresst.';
+const libTips = (t, g) => g === 'brust' ? [...(t.tips || []), CHEST_SCAP_TIP] : (t.tips || []);
 // v346: Widerstandsprofil (Last in der Dehnung, ausgeglichen, Last in der Kontraktion) mit Begründung
 function libProfileCard(name) {
   const pf = typeof exProfile === 'function' && exProfile(name);
@@ -6792,7 +6795,7 @@ function renderCustomEx(c, e) {
       <h2>Ausführung</h2>
       <p class="hint">Figur und Tipps von der ähnlichen Übung „${esc(c.like)}“.</p>
       <ol class="lib-steps">${(t.steps || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
-      ${t.tips && t.tips.length ? `<h2>Darauf achten</h2><ul class="lib-tips">${t.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${(tips => tips.length ? `<h2>Darauf achten</h2><ul class="lib-tips">${tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '')(libTips(t, c.group))}
     </div>${typeof guideHtml === 'function' ? guideHtml(c.like, e.pattern) : ''}`;
   } else {
     h += `<p class="hint">Zu dieser Übung gibt es keine Figur. Wenn du unter „Bearbeiten“ eine ähnliche Übung auswählst,
@@ -7449,6 +7452,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 482, date: '2026-12-07', items: [
+    ["Brustübungen: Unter „Darauf achten“ steht jetzt bei allen Brustübungen, dass die Schulterblätter leicht mitwandern sollten, statt starr zusammengepresst zu bleiben. Die Anleitungen sind entsprechend angepasst."],
+  ] },
   { v: 481, date: '2026-12-07', items: [
     ["Muskel-Lexikon: Oben gibt es jetzt eine Suche. Sie findet Muskeln nach Name, Körperregion und Funktion, z. B. „Knie strecken“, und über Übungen: Bei „Kniebeugen“ siehst du alle Muskeln, die dabei arbeiten."],
   ] },

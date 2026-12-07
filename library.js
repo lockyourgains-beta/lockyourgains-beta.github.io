@@ -671,7 +671,7 @@ const FIG_PATTERNS = {
 const FIG_TEXT = {
   bench: {
     also: 'Trizeps, vordere Schulter',
-    steps: ['Auf die Bank legen, Füße fest am Boden, Schulterblätter zusammen und nach unten ziehen.',
+    steps: ['Auf die Bank legen, Füße fest am Boden, Schulterblätter leicht zurück und nach unten nehmen.',
       'Gewicht etwas weiter als schulterbreit greifen und über die Brust bringen.',
       'Kontrolliert zur unteren Brust senken, Ellbogen etwa 45–70° vom Körper.',
       'Kraftvoll nach oben drücken, ohne die Ellbogen hart durchzustrecken.'],
