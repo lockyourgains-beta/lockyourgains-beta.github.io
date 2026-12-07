@@ -110,6 +110,7 @@ const NUT_PROTEIN = {
 // Die Spanne (NUT_PROTEIN lo–hi) wird über den Mittelwert def auf diese Menge umgerechnet.
 const NUT_PROTEIN_FFM = { bulk: 2.1, recomp: 2.3, diet: 2.4, minicut: 2.6 };
 const NUT_PROTEIN_MIN = { bulk: 1.6, recomp: 1.6, diet: 2.0, minicut: 2.0 };
+const NUT_PROTEIN_PLUS = 0.2;  // v477 (User 2026-12-06): in allen Phasen 0,2 g je kg Körpergewicht dazu
 const NUT_FAT_FFM = 0.8, NUT_FAT_WARN_FFM = 0.6;  // Fett mindestens 0,8 g je kg fettfreie Masse, Warnung unter 0,6 g
 // Selbsteinschätzung (optional, n.selfEst) und angenommener KFA ohne Messung; gemessener KFA gilt immer zuerst
 const NUT_SELF = [['under', 'Untergewichtig'], ['normal', 'Normal'], ['over', 'Übergewichtig']];
@@ -539,12 +540,21 @@ function nutBodyType(n, kg) {
 }
 // KFA für Eiweiß und Fett: gemessen, angenommen (Untergewicht/Normal) oder geschätzt (Übergewicht: Deurenberg aus BMI, Alter,
 // Geschlecht, mindestens die Grenze zum starken Übergewicht)
+/* v477 (User 2026-12-06): auch im Normalbereich aus BMI, Alter und Geschlecht geschätzt, mindestens der bisher angenommene Wert
+   (Männer 14 %, Frauen 22 %). Vorher pauschal 14 % bzw. 22 % bis BMI 29,9 und ab BMI 30 mindestens 25 % bzw. 32 % – dadurch sprang
+   das Eiweiß an der Grenze um rund 30 g. Wer sich selbst als „Normal“ einschätzt, bleibt unter der Grenze zum starken Übergewicht. */
 function nutBf(n, kg) {
   if (n.bodyFat != null) return { bf: n.bodyFat, src: 'measured' };
-  const t = nutBodyType(n, kg), s = nutSexKey(n);
-  if (t !== 'over') return { bf: NUT_BF_ASSUME[t][s], src: 'assumed' };
-  const est = 1.2 * (nutBmi(n, kg) || 30) + 0.23 * (nutAge(n) || 35) - (s === 'm' ? 10.8 : 0) - 5.4;
-  return { bf: Math.round(Math.min(55, Math.max(NUT_BF_OVER[s], est))), src: 'estimated' };
+  const t = nutBodyType(n, kg), s = nutSexKey(n), bmi = nutBmi(n, kg);
+  const est = bmi => 1.2 * bmi + 0.23 * (nutAge(n) || 35) - (s === 'm' ? 10.8 : 0) - 5.4;
+  if (t === 'under' || (t === 'normal' && !bmi)) return { bf: NUT_BF_ASSUME[t][s], src: 'assumed' };
+  if (t === 'normal') {
+    let bf = Math.max(NUT_BF_ASSUME.normal[s], est(bmi));
+    if (n.selfEst === 'normal') bf = Math.min(bf, NUT_BF_OVER[s] - 1);
+    bf = Math.round(bf);
+    return { bf, src: bf > NUT_BF_ASSUME.normal[s] ? 'estimated' : 'assumed' };
+  }
+  return { bf: Math.round(Math.min(55, Math.max(NUT_BF_OVER[s], est(bmi || 30)))), src: 'estimated' };
 }
 
 // v266 (User 2026-11-14): Im Aufbau macht der Körper mit der Zeit weniger aus dem Überschuss (er verbraucht mehr).
@@ -581,9 +591,12 @@ function nutCalc(n, kg) {
 
   // v374: Eiweiß und Fett aus der fettfreien Masse (KFA gemessen, angenommen oder geschätzt, siehe nutBf)
   const bfInfo = nutBf(n, kg), ffm = kg * (1 - bfInfo.bf / 100), type = nutBodyType(n, kg);
-  const pMinKg = type === 'over' ? 0 : NUT_PROTEIN_MIN[n.phase];
-  const pRaw = Math.max(NUT_PROTEIN_FFM[n.phase] * ffm, pMinKg * kg);
-  const pFloor = pMinKg * kg >= NUT_PROTEIN_FFM[n.phase] * ffm;  // Untergrenze je kg Körpergewicht bestimmt das Eiweiß
+  // v477: Untergrenze je kg Körpergewicht auch bei starkem Übergewicht, dann aber höchstens mit dem Gewicht bei BMI 30 gerechnet
+  // (vorher fiel sie ab BMI 30 ganz weg, das Eiweiß sprang dort um 10 bis 30 g); ohne Größe bei starkem Übergewicht wie bisher keine
+  const pRef = type !== 'over' ? kg : n.height ? Math.min(kg, 30 * (n.height / 100) ** 2) : 0;
+  const pMinKg = pRef ? NUT_PROTEIN_MIN[n.phase] : 0, pMinRef = pRef < kg ? Math.round(pRef) : null;
+  const pRaw = Math.max(NUT_PROTEIN_FFM[n.phase] * ffm, pMinKg * pRef) + NUT_PROTEIN_PLUS * kg;  // v477: + 0,2 g je kg Körpergewicht
+  const pFloor = pMinKg * pRef >= NUT_PROTEIN_FFM[n.phase] * ffm;  // Untergrenze je kg Körpergewicht bestimmt das Eiweiß
   const pr = NUT_PROTEIN[n.phase];
   const pLo = Math.round(pRaw * pr.lo / pr.def / 5) * 5, pHi = Math.round(pRaw * pr.hi / pr.def / 5) * 5;
   let protein, fat, carbs;
@@ -598,7 +611,7 @@ function nutCalc(n, kg) {
     fat = Math.round(Math.max(NUT_FAT_FFM * ffm, kcal * fatShare / 9) / 5) * 5;
     carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4 / 5) * 5);
   }
-  return { age, lbm, bmr, tdee, delta, planned, kcal, note, protein, fat, carbs, pLo, pHi, ffm, bf: bfInfo, type, pFloor, pMinKg };
+  return { age, lbm, bmr, tdee, delta, planned, kcal, note, protein, fat, carbs, pLo, pHi, ffm, bf: bfInfo, type, pFloor, pMinKg, pMinRef };
 }
 
 // Trend der letzten 3 Wochen in kg pro Woche (lineare Regression) – frühestens ab Tag 8 der Phase
@@ -763,7 +776,7 @@ function renderNutBody() {
   const n = nutNumbers(d);
   const inp = (k, ph, mode = 'decimal') => `<input class="inp kg" type="text" inputmode="${mode}" autocomplete="off"
       data-field="nut-in" data-k="${k}" value="${esc(d[k])}" placeholder="${ph}">`;
-  const guess = nutActivityGuess();
+  const guess = null;  // v475 (User 2026-12-06): beim Aktivitätsniveau kein Vorschlag mehr (nutActivityGuess bleibt im Code)
   const guessText = guess ? [guess.perWeek ? `ca. ${fmtNum(round1(guess.perWeek))} Trainings pro Woche` : null,
     guess.avg != null ? `Ø ${deNum(Math.round(guess.avg / 100) * 100)} Schritte am Tag` : null].filter(Boolean).join(' und ') : '';
   // Gerade Diät/Minicut gewählt: kurzer Hinweis, dass sich das Defizit aufs Training auswirkt (User-Wunsch 2026-11-03)
@@ -1058,6 +1071,8 @@ function nutGoalToolsHtml() {
 actions['fe-goal-toggle'] = () => {
   const open = foodGoalOpen || !!nutKcalEdit || !!nutMacroEdit;
   foodGoalOpen = !open; nutKcalEdit = null; nutMacroEdit = null;
+  // v475 (User 2026-12-06): beim Öffnen gleich die Eingabe der Makros (Experte), ohne extra Knopf
+  if (foodGoalOpen && feat('nut-macro-pct') && data.nutrition) { actions['nut-pct-edit'](); return; }
   render();
 };
 
@@ -1479,7 +1494,7 @@ function nutExplain(n, c, kg) {
         : `<p><b>Fettfreie Masse:</b> ca. ${fmtNum(Math.round(c.ffm))} kg bei ${fmtNum(c.bf.bf)} % Körperfett (${NUT_BF_SRC[c.bf.src]}).
           Danach richten sich Eiweiß und Fett, denn Körperfett braucht kein Eiweiß.</p>
         <p><b>Eiweiß:</b> ${perKgDisp(NUT_PROTEIN_FFM[n.phase])} g je kg fettfreie Masse${c.pMinKg
-          ? `, mindestens aber ${perKgDisp(c.pMinKg)} g je kg Körpergewicht${c.pFloor ? ' (gilt bei dir)' : ''}` : ''}.
+          ? `, mindestens aber ${perKgDisp(c.pMinKg)} g je kg Körpergewicht${c.pMinRef ? ` (gerechnet mit höchstens ${fmtNum(c.pMinRef)} kg, dem Gewicht bei BMI 30)` : ''}${c.pFloor ? ' (gilt bei dir)' : ''}` : ''}, dazu ${perKgDisp(NUT_PROTEIN_PLUS)} g je kg Körpergewicht.
         <b>Fett:</b> ${n.phase === 'minicut' ? '20' : '25'} % der Kalorien, mindestens ${perKgDisp(NUT_FAT_FFM)} g je kg fettfreie Masse.
         <b>Kohlenhydrate:</b> der Rest.</p>`}
       ${n.phase === 'diet' || n.phase === 'minicut' ? `<p><b>Deload = Erhaltungswoche:</b> In jeder Deload-Woche deines Trainings isst du

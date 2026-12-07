@@ -1283,9 +1283,9 @@ function renderWizMob() {
       Sprunggelenke vor Kniebeugen oder die Schultern vor dem Bankdrücken. Stell ein, wie viel die App dir vorschlagen soll.
       Sie rechnet etwa ${MOB_MIN} Minute je Übung in die Trainingszeit ein.`,
     `<div class="wiz-weeks-slider wiz-mob-slider">
-        <p class="wiz-weeks-val"><b id="wiz-mob-n">${l} ${MOB_LEVELS[l][0]}</b></p>
+        <p class="wiz-weeks-val"><b id="wiz-mob-n">${mobCountText(l)}</b></p>
         <input type="range" class="wiz-range" min="0" max="3" step="1" value="${l}" data-field="wiz-mob-range" aria-label="Umfang des Mobility-Vorschlags">
-        <div class="wiz-range-scale" aria-hidden="true">${MOB_LEVELS.map(([label], k) => `<span>${k}<small>${label}</small></span>`).join('')}</div>
+        <div class="wiz-range-scale" aria-hidden="true">${MOB_LEVELS.map(([label, n]) => `<span>${n}<small>${label}</small></span>`).join('')}</div>
       </div>
       <p class="hint" id="wiz-mob-info">${mobLevelText(l)}</p>
       ${wizMobEqHtml()}
@@ -2541,7 +2541,7 @@ document.addEventListener('change', e => { if (e.target.dataset && e.target.data
 fields['wiz-mob-range'] = el => {
   wiz.mob = Math.min(3, Math.max(0, Number(el.value) || 0)); wiz.mobSet = true;
   const l = wiz.mob, n = document.getElementById('wiz-mob-n'), p = document.getElementById('wiz-mob-info');
-  if (n) n.textContent = `${l} ${tr(MOB_LEVELS[l][0])}`;
+  if (n) n.textContent = tr(mobCountText(l));  // v476: Zahl der Übungen
   if (p) p.textContent = tr(mobLevelText(l));
 };
 document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.field === 'wiz-mob-range' && wiz) render(); });

@@ -166,6 +166,8 @@ const mobMinutes = list => (list || []).reduce((a, m) => a + (m.sets || 1), 0) *
 // Stufen des Mobility-Vorschlags (v358): [Name, Übungen je Trainingstag]
 const MOB_LEVELS = [['Keine', 0], ['Wenig', 2], ['Mittel', 4], ['Viel', 6]];
 const mobLevel = (plan = activePlan()) => { const v = plan && plan.mob; return typeof v === 'number' ? Math.min(3, Math.max(0, Math.round(v))) : v === 'auto' ? 2 : 0; };
+// v476 (User 2026-12-06): angezeigt wird die Zahl der Übungen (0, 2, 4, 6), nicht die Stufe 0–3 – sonst wirkt „2“ wie 2 Übungen und es kommen 4
+const mobCountText = l => l ? `${MOB_LEVELS[l][1]} Übungen (${MOB_LEVELS[l][0]})` : MOB_LEVELS[0][0];
 const mobLevelText = l => l ? `Die App wählt je Trainingstag ${MOB_LEVELS[l][1]} Übungen, passend zu den Muskeln und Übungen des Tages, das sind etwa ${MOB_LEVELS[l][1] * MOB_MIN} Minuten.`
   : 'Die App schlägt keine Übungen vor. Bei Bedarf wählst du für jeden Trainingstag selbst Mobility-Übungen aus.';
 const mobSearchStr = m => [m.de, m.good, m.use, MOB_TYPES[m.type]].join(' ').toLowerCase();
@@ -373,29 +375,37 @@ function mobRowHtml(m, i, k, tools, extra = '') {
 function mobLevelHtml(plan) {
   const l = mobLevel(plan);
   return `<div class="variants plan mob-lvl"><span>Vorschlag der App</span>${MOB_LEVELS.map(([label], k) =>
-      `<button class="vchip ${l === k ? 'on' : ''}" data-action="mob-level" data-l="${k}"><b>${k}</b><small>${label}</small></button>`).join('')}</div>
+      `<button class="vchip ${l === k ? 'on' : ''}" data-action="mob-level" data-l="${k}"><b>${MOB_LEVELS[k][1]}</b><small>${label}</small></button>`).join('')}</div>
     <p class="hint nut-small">${mobLevelText(l)} Gilt für alle Trainingstage des Plans. Tage, an denen du die Mobility selbst geändert hast, behalten ihre Auswahl.</p>
     ${mobEqLineHtml()}`;
+}
+// v478 (User 2026-12-06): im Trainingstag eingeklappt; Kopfzeile mit Zahl der Übungen und Minuten, aufgeklappt bleibt je Tag gemerkt
+const mobPlanOpen = new Set();
+function mobPlanFold(day, sub, inner) {
+  const open = mobPlanOpen.has(day.id);
+  return `<details class="award-cat mob-plan-fold" ${open ? 'open' : ''}><summary data-action="mob-plan-toggle" data-day="${day.id}">🤸 Mobility vor dem Training
+      <small class="hint">${sub}</small></summary>${open ? inner : ''}</details>`;
 }
 function mobPlanHtml(day) {
   const plan = activePlan(), list = mobDay(day, plan), fixed = Array.isArray(day.mob);
   if (!list.length && !fixed && !mobLevel(plan)) {
-    return `<div class="card mob-plan mob-plan-off"><div class="mob-plan-head"><h2>🤸 Mobility vor dem Training</h2></div>
+    return mobPlanFold(day, 'keine Übungen', `<div class="card mob-plan mob-plan-off">
       <button class="btn outline mob-add-first" data-action="mob-pick" data-day="${day.id}">＋ Übungen selbst auswählen</button>
-      ${mobLevelHtml(plan)}</div>`;
+      ${mobLevelHtml(plan)}</div>`);
   }
   const rows = list.map((m, i) => mobRowHtml(m, i, 'plan', `<div class="mob-sets">
       <button class="icon-btn" data-action="mob-sets" data-day="${day.id}" data-i="${i}" data-d="-1" ${m.sets <= 1 ? 'disabled' : ''} aria-label="Ein Satz weniger">−</button>
       <span><b>${m.sets}</b><small>${m.sets === 1 ? 'Satz' : 'Sätze'}</small></span>
       <button class="icon-btn" data-action="mob-sets" data-day="${day.id}" data-i="${i}" data-d="1" ${m.sets >= 5 ? 'disabled' : ''} aria-label="Ein Satz mehr">＋</button></div>
       <button class="icon-btn mob-del" data-action="mob-del" data-day="${day.id}" data-i="${i}" aria-label="Entfernen">✕</button>`)).join('');
-  return `<div class="card mob-plan"><div class="mob-plan-head"><h2>🤸 Mobility vor dem Training</h2>${list.length ? `<span class="hint">ca. ${mobMinutes(list)} min</span>` : ''}</div>
+  const sub = list.length ? `${list.length} ${list.length === 1 ? 'Übung' : 'Übungen'} | ca. ${mobMinutes(list)} min` : 'keine Übungen';
+  return mobPlanFold(day, sub, `<div class="card mob-plan">
       ${!fixed && list.length ? '<p class="hint nut-small">Vorschlag der App, passend zu den Übungen dieses Tages. Tippe auf eine Übung für die Beschreibung.</p>' : ''}
       ${list.length ? `<ul class="mob-list">${rows}</ul>` : '<p class="hint nut-small">Keine Mobility-Übungen an diesem Tag.</p>'}
       <div class="mob-btns"><button class="btn small" data-action="mob-pick" data-day="${day.id}">＋ Auswählen</button>
         <button class="btn small" data-action="mob-suggest" data-day="${day.id}">✨ Neu vorschlagen</button></div>
       <p class="hint nut-small">Je Satz rechnet die App etwa ${MOB_MIN} Minute.</p>
-      ${mobLevelHtml(plan)}</div>`;
+      ${mobLevelHtml(plan)}</div>`);
 }
 
 /* ----- Training: abhakbarer Block oben ----- */
@@ -701,6 +711,13 @@ Object.assign(actions, {
     day.mob = sug;
     saveData(); render();
     toast('🤸 Vorschlag übernommen');
+  },
+  'mob-plan-toggle': el => {  // v478
+    const id = el.dataset.day;
+    if (mobPlanOpen.has(id)) mobPlanOpen.delete(id); else mobPlanOpen.add(id);
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
   },
   'mob-level': el => {
     const plan = activePlan(), l = Math.min(3, Math.max(0, +el.dataset.l || 0));

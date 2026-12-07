@@ -504,7 +504,7 @@ const FEATURE_MODE = {
   // Startseite & Verlauf
   'stall-hints': 's', 'week-view': 's', 'session-edit': 's', 'ex-history': 's', 'chart-detail': 'x', 'steps': 's',
   // Plan-Reiter
-  'plans-multi': 's', 'plan-add-ex': 's', 'day-reprange': 's', 'ex-kind-group': 'x', 'day-free': 'x', 'day-volume': 'x',
+  'plans-multi': 's', 'plan-add-ex': 's', 'day-reprange': 's', 'ex-kind-group': 'x', 'day-free': 's', 'day-volume': 'x',
   'plan-cycle-settings': 'x', 'plan-week-jump': 's', 'cycle-len': 's', 'cycle-adjust': 's', 'plan-week-prog': 'x', 'plan-volume': 'x', 'plan-rir': 'x', 'custom-ex': 's',
   'day-templates': 's', 'supersets': 's',
   // Ernährung
@@ -5789,8 +5789,9 @@ function renderPlan() {
       <h2>Steigerung</h2>
       <div class="card">
         <p class="per-week-title">✋ Steigerung durch die App: aus</p>
-        <p class="hint">Keine Zyklen, keine Deload-Woche, keine Vorschläge für mehr Gewicht, Wiederholungen oder Sätze. Im Training stehen immer deine Werte vom letzten Mal, beim ersten Mal Sätze × Wdh. und Startgewicht aus deinem Plan.</p>
         <button class="btn outline" data-action="plan-own-off">📈 Steigerung einschalten</button>
+        <details class="prog-help"><summary>ⓘ Was bedeutet das?</summary>
+          <p class="hint">Keine Zyklen, keine Deload-Woche, keine Vorschläge für mehr Gewicht, Wiederholungen oder Sätze. Im Training stehen immer deine Werte vom letzten Mal, beim ersten Mal Sätze × Wdh. und Startgewicht aus deinem Plan.</p></details>
       </div>${overloadHtml(true)}`;
   }
   const perWeek = active.perWeek || 1;
@@ -5810,10 +5811,11 @@ function renderPlan() {
     </div>` : ''}
     <h2>Steigerung</h2><div class="card">
       <p class="per-week-title">📈 Steigerung durch die App: an</p>
-      <p class="hint">Die App steigert Gewicht, Wiederholungen und Sätze von Woche zu Woche, mit Zyklen und Deload-Woche.
+      <button class="btn outline" data-action="plan-own-on">✋ Steigerung ausschalten</button>
+      <details class="prog-help"><summary>ⓘ Was passiert beim Ausschalten?</summary>
+        <p class="hint">Die App steigert Gewicht, Wiederholungen und Sätze von Woche zu Woche, mit Zyklen und Deload-Woche.
         Schaltest du sie aus, stehen im Training einfach deine Werte vom letzten Mal, ohne Zyklen und ohne Deload.
-        Einschalten geht jederzeit wieder, dann beginnt ein neuer Zyklus mit der Intro-Woche.</p>
-      <button class="btn outline" data-action="plan-own-on">✋ Steigerung ausschalten</button></div>${overloadHtml()}
+        Einschalten geht jederzeit wieder, dann beginnt ein neuer Zyklus mit der Intro-Woche.</p></details></div>${overloadHtml()}
     ${periodCard(c, active)}`;
   return h;
 }
@@ -6357,7 +6359,19 @@ function renderDay({ id }) {
       : dayIntensity(day)
       ? `${{ heavy: 'Niedrig: mehr Gewicht, weniger Wiederholungen', light: 'Hoch: weniger Gewicht, mehr Wiederholungen' }[dayIntensity(day)]}. Beides sind intensive Trainingstage, nur mit unterschiedlicher Belastung.
         Sätze und Wiederholungen werden automatisch aus Muskelgruppe, Übungsart und Zykluswoche berechnet.`
-      : 'Frei: Sätze und Wiederholungen legst du pro Übung selbst fest.'}</p>
+      : `Frei: Du legst bei jeder Übung selbst fest, wie viele Sätze sie in der Intro-Woche hat, wie viele in der letzten Woche des Zyklus
+        und wie viele Wiederholungen pro Satz. Die zusätzlichen Sätze kommen gegen Ende des Zyklus dazu, höchstens einer pro Woche und Übung.
+        Die Satz-Vorgabe der Muskelgruppen gilt an diesem Tag nicht, und der Tag zählt nicht im Wochenvolumen mit. Gewicht und Tank steuert
+        die App weiter: Schaffst du in Satz 1 mehr Wiederholungen als eingestellt, schlägt sie die nächste Gewichtsstufe vor. Im Deload
+        halbiert sie die Sätze. Gut für einen Zusatztag oder einen Tag, den du ganz selbst gestalten willst.`}</p>
+    ${feat('day-reprange') ? `<details class="prog-help"><summary>ⓘ Niedrig, Hoch, Eigener, Frei: der Unterschied</summary>
+      <p>Niedrig und Hoch: feste Wiederholungsbereiche je Übungsart, niedrig mit mehr Gewicht, hoch mit weniger.
+        Die Sätze rechnet die App aus dem Wochenvolumen der Muskelgruppe.</p>
+      <p>Eigener: wie Niedrig und Hoch, nur mit deinem eigenen Bereich von bis für alle Übungen des Tages.
+        Die Sätze rechnet die App weiter selbst.</p>
+      <p>Frei: Sätze und Wiederholungen stellst du bei jeder Übung selbst ein, unabhängig vom Wochenvolumen.
+        Beim Umstellen übernimmt die App die bisherigen Werte des Tages, du kannst sie danach ändern.</p>
+      <p>In allen vier Fällen steigert die App Gewicht und Wiederholungen und gibt den Tank vor.</p></details>` : ''}
     ${feat('day-volume') ? volumeSummary(day) : ''}
     ${typeof mobPlanHtml === 'function' ? mobPlanHtml(day) : ''}
     <h2>Übungen</h2>${dayReorderHtml(day)}`;
@@ -6573,6 +6587,7 @@ function renderLibrary() {
     <div id="lib-groups" ${libQuery.trim() ? 'hidden' : ''}>
     <p class="hint explain">Jede Übung mit animierter Ausführung, Zielmuskeln und Tipps. Muskelgruppe antippen zum Aufklappen.</p>
     ${feat('custom-ex') ? '<button class="btn outline lib-add-btn" data-action="libc-new">＋ Eigene Übung hinzufügen</button>' : ''}
+    ${typeof MUS_LEX !== 'undefined' ? '<button class="btn outline lib-add-btn mus-lex-btn" data-action="mus-lex">💪 Muskel-Lexikon<small>was jeder Muskel macht, mit Figur zum Antippen</small></button>' : ''}
     ${typeof MOB_EX !== 'undefined' ? '<button class="btn outline lib-add-btn mob-lib-btn" data-action="mob-lib">🤸 Mobility-Übungen<small>zum Aufwärmen, mit Erklärung</small></button>' : ''}
     <p class="hint explain">Dir fehlt eine Übung, z. B. ein besonderes Gerät in deinem Studio? Leg sie einmal an, danach kannst du sie
       jederzeit wieder aufrufen: im Plan, im Plan-Assistenten und beim Ersetzen oder Hinzufügen im Training.</p>`;
@@ -6593,7 +6608,9 @@ function renderLibrary() {
         return ok.length ? `<h3 class="lib-sub">${esc(title)}</h3>${ok.map(n => libRow(n)).join('')}` : '';
       }).join('') : ''}</details>`;
   }
-  for (const g of Object.keys(MUSCLES)) {
+  // v475 (User 2026-12-06): Muskelgruppen alphabetisch (in der angezeigten Sprache)
+  const gLabel = g => LANG !== 'de' && typeof tr === 'function' ? tr(MUSCLES[g]) : MUSCLES[g];
+  for (const g of Object.keys(MUSCLES).sort((a, b) => gLabel(a).localeCompare(gLabel(b), LOCALE()))) {
     const list = EXERCISE_LIST.filter(e => e[2] === g);
     if (!list.length) continue;
     const open = libOpenGroups.has(g);
@@ -7432,6 +7449,26 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 479, date: '2026-12-07', items: [
+    ["Neu in der Übungsbibliothek: das Muskel-Lexikon. Für jeden Muskel steht dort, wo er liegt, was er alles macht, worauf du im Training achten kannst und welche Übungen ihn trainieren. Du kannst die Muskeln an einer Figur von vorn und hinten antippen oder in der Liste nach Körperregion aufklappen."],
+    ["Trainingstag „Frei“ gibt es jetzt auch im Modus Standard. Beim Umstellen übernimmt die App die bisherigen Sätze und Wiederholungen, und unter den Knöpfen steht genau erklärt, was Niedrig, Hoch, Eigener und Frei unterscheidet.", "day-reprange"],
+  ] },
+  { v: 478, date: '2026-12-06', items: [
+    ["Plan: Im Trainingstag ist die Mobility jetzt eingeklappt. Die Kopfzeile zeigt, wie viele Übungen es sind und wie lange sie dauern. Antippen klappt sie auf."],
+  ] },
+  { v: 477, date: '2026-12-06', items: [
+    ["Eiweißziel: In allen Ernährungsphasen kommen jetzt 0,2 g je kg Körpergewicht dazu."],
+    ["Ohne eingetragenen Körperfettanteil schätzt die App ihn jetzt auch im Normalbereich aus BMI, Alter und Geschlecht (mindestens 14 % bei Männern, 22 % bei Frauen). Dadurch springt das Eiweißziel an der Grenze BMI 30 nicht mehr um bis zu 30 g."],
+  ] },
+  { v: 476, date: '2026-12-06', items: [
+    ["Mobility im Plan: Die Knöpfe zeigen jetzt die Zahl der Übungen je Trainingstag (0, 2, 4 oder 6). Vorher stand dort die Stufe 0 bis 3, dadurch kamen z. B. bei „2“ vier Übungen."],
+  ] },
+  { v: 475, date: '2026-12-06', items: [
+    ["Ernährungsziel einrichten: Bei „Wie aktiv bist du?“ macht die App keinen Vorschlag mehr, du wählst die Stufe selbst."],
+    ["„Kalorien und Makros anpassen“ öffnet jetzt gleich die Eingabe der Makros in Prozent, ohne extra Knopf.", "nut-macro-pct"],
+    ["Plan: Die Erklärung unter „Steigerung ausschalten“ ist jetzt eingeklappt, aufklappen mit „ⓘ Was passiert beim Ausschalten?“."],
+    ["Übungsbibliothek: Die Muskelgruppen stehen jetzt alphabetisch sortiert."],
+  ] },
   { v: 474, date: '2026-12-04', items: [
     ["Zyklus-Rückblick: Speicherst du das letzte reguläre Training eines Zyklus, öffnet sich jetzt gleich der Rückblick mit deinen Bestleistungen und Fortschritten. Von dort geht es weiter zu deinem heutigen Training. Bei „Pause statt Deload“ gibt es den Rückblick jetzt auch."],
   ] },
@@ -10321,7 +10358,17 @@ ${done ? 'Die eingetragenen Sätze dieser Übung gehen verloren. ' : ''}Im Plan 
     if (t === 'custom') {  // v403: eigener Bereich für den ganzen Tag (Logik läuft als niedriger bzw. bisheriger Bereich weiter)
       day.intensity = dayIntensity(day) || 'heavy';  // auch bei älteren Tagen mit type (wird unten gelöscht)
       if (!okRange(day.repRange)) day.repRange = [...repRanges()[dayIntensity(day)].normal];
-    } else { day.intensity = t || null; delete day.repRange; }
+    } else {
+      // v479: auf „Frei“ umstellen – Sätze und Wdh. der Übungen aus den bisherigen automatischen Werten übernehmen (sonst alte Werte)
+      if (!t && dayIntensity(day)) {
+        const bw = data.cycle.buildWeeks || 4, m1 = autoSetsForDay(day, 1, false), mE = autoSetsForDay(day, bw, false);
+        for (const ex of day.exercises) if (m1.has(ex.id)) {
+          ex.sets = m1.get(ex.id); ex.setsEnd = Math.max(ex.sets, mE.get(ex.id) || ex.sets);
+          if (!okRange(ex.repRange)) ex.reps = repsFor(day, ex);
+        }
+      }
+      day.intensity = t || null; delete day.repRange;
+    }
     delete day.type;
     saveData(); render();
   },
