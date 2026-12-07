@@ -5345,3 +5345,8 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 .mus-item > summary::after { content: '▾'; float: right; color: var(--muted); }
 .mus-item[open] > summary::after { content: '▴'; }
 .mus-body { padding: 0 4px 12px; }
+/* v481: Suche im Muskel-Lexikon */
+.mus-search { margin: 6px 0 10px; }
+.mus-results { padding-top: 6px; }
+.mus-count { margin: 4px 0 6px; }
+.mus-why { display: block; margin-top: 3px; font-weight: 400; font-size: 14px; color: var(--muted); line-height: 1.35; }

@@ -7449,6 +7449,12 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 481, date: '2026-12-07', items: [
+    ["Muskel-Lexikon: Oben gibt es jetzt eine Suche. Sie findet Muskeln nach Name, Körperregion und Funktion, z. B. „Knie strecken“, und über Übungen: Bei „Kniebeugen“ siehst du alle Muskeln, die dabei arbeiten."],
+  ] },
+  { v: 480, date: '2026-12-07', items: [
+    ["Muskel-Lexikon: Bei jedem Muskel stehen jetzt alle Übungen, die ihn trainieren. Oben die Übungen, die ihn gezielt trainieren, darunter aufklappbar die, bei denen er mitarbeitet, z. B. beim unteren Trapezmuskel das breite Rudern."],
+  ] },
   { v: 479, date: '2026-12-07', items: [
     ["Neu in der Übungsbibliothek: das Muskel-Lexikon. Für jeden Muskel steht dort, wo er liegt, was er alles macht, worauf du im Training achten kannst und welche Übungen ihn trainieren. Du kannst die Muskeln an einer Figur von vorn und hinten antippen oder in der Liste nach Körperregion aufklappen."],
     ["Trainingstag „Frei“ gibt es jetzt auch im Modus Standard. Beim Umstellen übernimmt die App die bisherigen Sätze und Wiederholungen, und unter den Knöpfen steht genau erklärt, was Niedrig, Hoch, Eigener und Frei unterscheidet.", "day-reprange"],
