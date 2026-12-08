@@ -1249,23 +1249,35 @@ let ygOpenCat = null;    // aufgeklappte Kategorie
 let ygOpenPose = null;   // aufgeklappte Haltung in der Bibliothek
 let ygLibTab = 'poses';  // 'poses' | 'flows'
 const ygSearchStr = p => [p.de, p.sa, tr(p.de)].join(' ').toLowerCase();
+/* v490 (User 2026-12-07): passendste Haltungen zuerst. Name (deutsch, englisch, Sanskrit) nach srchScore, Kategorie passt
+   (z. B. „Hüft“ → Hüftöffner, „Gleichgewicht“) 30, sonst Wirkung („öffnet die Schultern“) 20/12/8. Nur Treffer werden gezeigt. */
+const ygCatLabel = c => ((YOGA_CATS.find(x => x[0] === c) || [])[1] || '');
+function ygScore(q, p) {
+  if (!q) return 0;
+  const more = [p.eff, LANG !== 'de' ? tr(p.eff) : ''].join(' ');
+  const v = Math.max(...[p.de, LANG !== 'de' ? tr(p.de) : '', p.sa].filter(Boolean).map(n => srchScore(q, n, more)));
+  return Math.max(v, srchGroupHit(q, ygCatLabel(p.cat)) ? 30 : 0);
+}
 
 // Liste nach Kategorien; pick = Auswahl fürs Eintragen (Antippen fügt hinzu), sonst Bibliothek (Antippen klappt auf)
 function yogaPoseList(pick) {
   const q = ygQ.trim().toLowerCase(), chosen = pick ? new Set((current.params && current.params.rt && rtEdit ? rtEdit.items : yogaForm.items).map(i => i.p)) : null;
   let any = false;
-  const h = YOGA_CATS.map(([c, label]) => {
-    const ps = YOGA_POSES.filter(p => p.cat === c);
+  const sc = p => ygScore(q, p);
+  const cats = YOGA_CATS.map(([c, label], o) => ({ c, label, o, v: q ? Math.max(0, ...YOGA_POSES.filter(p => p.cat === c).map(sc)) : 0 }))
+    .sort((a, b) => b.v - a.v || a.o - b.o);
+  const h = cats.map(({ c, label, o }) => {
+    const ps = YOGA_POSES.filter(p => p.cat === c).map((p, i) => ({ p, i, v: sc(p) })).sort((a, b) => b.v - a.v || a.i - b.i).map(x => x.p);
     if (!ps.length) return '';
-    const hit = ps.filter(p => !q || ygSearchStr(p).includes(q));
+    const hit = ps.filter(p => !q || sc(p) > 0);
     if (hit.length) any = true;
     const open = ygOpenCat === c;
-    return `<div class="yg-cat" data-c="${c}" ${q && !hit.length ? 'hidden' : ''}>
+    return `<div class="yg-cat" data-c="${c}" data-o="${o}" ${q && !hit.length ? 'hidden' : ''}>
       <button class="mg-sub-head" data-action="yoga-cat" data-c="${c}" aria-expanded="${open}"><span class="lbl">${label}</span>
         <span class="hint">${ps.length}</span><span class="chev">${open ? '▴' : '▾'}</span></button>
       <div class="yg-poses" ${open || q ? '' : 'hidden'}>${ps.map(p => {
         const on = chosen && chosen.has(p.id), det = !pick && ygOpenPose === p.id;
-        return `<div class="yg-pose ${det ? 'open' : ''}" data-s="${esc(ygSearchStr(p))}" ${q && !ygSearchStr(p).includes(q) ? 'hidden' : ''}>
+        return `<div class="yg-pose ${det ? 'open' : ''}" data-s="${esc(ygSearchStr(p))}" data-p="${p.id}" ${q && !sc(p) ? 'hidden' : ''}>
           <button class="yg-pose-btn ${on ? 'on' : ''}" data-action="${pick ? 'yoga-add' : 'yoga-pose'}" data-p="${p.id}" aria-pressed="${pick ? !!on : det}">
             <span><b>${esc(p.de)}</b><small>${[p.sa, YOGA_LVL[p.lvl], p.side ? 'je Seite' : ''].filter(Boolean).map(esc).join(' | ')}</small></span>
             <span class="yg-pose-r" aria-hidden="true">${pick ? (on ? '✓' : '＋') : (det ? '▴' : '▾')}</span></button>
@@ -1392,13 +1404,22 @@ fields['yoga-q'] = el => {
   ygQ = el.value;
   const q = ygQ.trim().toLowerCase();
   let any = false;
+  const cats = [];
   $view.querySelectorAll('.yg-cat').forEach(c => {
-    let hit = false;
-    c.querySelectorAll('.yg-pose').forEach(p => { const on = !q || p.dataset.s.includes(q); p.hidden = !on; if (on) hit = true; });
+    let hit = false, top = 0;
+    // v490: passendste zuerst (DOM verschieben, das Suchfeld behält den Fokus)
+    const poses = [...c.querySelectorAll('.yg-pose')].map(el => {
+      const p = YOGA_POSES.find(x => x.id === el.dataset.p), v = p ? ygScore(q, p) : 0, on = !q || v > 0;
+      el.hidden = !on; if (on) hit = true; top = Math.max(top, v);
+      return { el, v, o: YOGA_POSES.indexOf(p) };
+    });
+    srchReorder(poses);
     c.querySelector('.yg-poses').hidden = q ? !hit : ygOpenCat !== c.dataset.c;
     c.hidden = !!q && !hit;
     if (hit) any = true;
+    cats.push({ el: c, v: top, o: +c.dataset.o });
   });
+  srchReorder(cats, $view.querySelector('.yg-none'));
   const none = $view.querySelector('.yg-none');
   if (none) none.hidden = !q || any;
 };

@@ -170,7 +170,26 @@ const mobLevel = (plan = activePlan()) => { const v = plan && plan.mob; return t
 const mobCountText = l => l ? `${MOB_LEVELS[l][1]} Übungen (${MOB_LEVELS[l][0]})` : MOB_LEVELS[0][0];
 const mobLevelText = l => l ? `Die App wählt je Trainingstag ${MOB_LEVELS[l][1]} Übungen, passend zu den Muskeln und Übungen des Tages, das sind etwa ${MOB_LEVELS[l][1] * MOB_MIN} Minuten.`
   : 'Die App schlägt keine Übungen vor. Bei Bedarf wählst du für jeden Trainingstag selbst Mobility-Übungen aus.';
-const mobSearchStr = m => [m.de, m.good, m.use, MOB_TYPES[m.type]].join(' ').toLowerCase();
+const mobSearchStr = m => [m.de, m.good, m.use, MOB_TYPES[m.type], mobRegLabel(m.reg), ...(LANG !== 'de' && typeof tr === 'function' ? [tr(m.de), tr(m.good), tr(mobRegLabel(m.reg))] : [])].join(' ').toLowerCase();
+/* v489 (User 2026-12-07): Suche nach einer Körperpartie (Bereichsname, auch „Schultern“, „Knien“ …) zeigt nur die Übungen dieses
+   Bereichs, Übungen mit dem Wort im Namen zuerst. Trifft die Suche keinen Bereich (z. B. „Kniebeugen“), gilt die Textsuche:
+   Name 3 Punkte mehr als nur in der Beschreibung, Bereiche nach ihrer besten Übung (mobRegLabel steht weiter unten). */
+const mobRegHit = (q, label) => {
+  if (!q) return false;
+  const words = [label, LANG !== 'de' && typeof tr === 'function' ? tr(label) : ''].join(' ').toLowerCase().split(/[^a-zäöüß]+/);
+  return words.filter(w => w.length > 2 && !['und', 'and'].includes(w)).some(w => w.startsWith(q) || (q.startsWith(w) && q.length - w.length <= 2));
+};
+const mobAnyReg = q => MOB_REGIONS.some(([, l]) => mobRegHit(q, l));
+// Reihenfolge nach Punkten (stabil); o = ursprüngliche Stelle
+const mobRankSort = (a, b) => b.v - a.v || a.o - b.o;
+// Treffer auch, wenn nur der Bereich passt (z. B. „schultern“ trifft „Schulter“)
+const mobPoseScore = (q, m) => {
+  if (!q) return 0;
+  // v490: Rangfolge wie bei allen Suchen (srchScore); bei einer Körperpartie nur deren Übungen, Name-Treffer zuerst
+  const names = [m.de, LANG !== 'de' && typeof tr === 'function' ? tr(m.de) : ''].filter(Boolean);
+  if (mobAnyReg(q)) return mobRegHit(q, mobRegLabel(m.reg)) ? 1 + Math.max(...names.map(n => srchScore(q, n))) : 0;
+  return Math.max(...names.map(n => srchScore(q, n, mobSearchStr(m))));
+};
 
 /* ----- Vorschlag je Trainingstag ----- */
 /* v359 (User-Wunsch 2026-11-23): bevorzugt, was die ersten 1–2 Übungen des Tages brauchen, vor allem Grundübungen (Kniebeugen →
@@ -323,18 +342,20 @@ function mobDetail(m) {
 function mobListHtml(pick) {
   const q = mobQ.trim().toLowerCase(), chosen = pick ? new Set(mobEdit(pick).map(m => m.id)) : null, ort = pick ? 'pick' : 'lib';
   let any = false;
-  const h = MOB_REGIONS.map(([r, label]) => {
-    const ms = MOB_EX.filter(m => m.reg === r);
+  const sc = m => mobPoseScore(q, m);
+  const regs = MOB_REGIONS.map(([r, label], o) => ({ r, label, o, v: q ? Math.max(0, ...MOB_EX.filter(m => m.reg === r).map(sc)) : 0 })).sort(mobRankSort);
+  const h = regs.map(({ r, label }) => {
+    const ms = MOB_EX.filter(m => m.reg === r).map((m, o) => ({ m, o, v: sc(m) })).sort(mobRankSort).map(x => x.m);
     if (!ms.length) return '';
-    const hit = ms.filter(m => !q || mobSearchStr(m).includes(q));
+    const hit = ms.filter(m => !q || sc(m) > 0);
     if (hit.length) any = true;
     const open = mobOpenReg === r;
-    return `<div class="yg-cat" data-c="${r}" ${q && !hit.length ? 'hidden' : ''}>
+    return `<div class="yg-cat" data-c="${r}" data-o="${MOB_REGIONS.findIndex(x => x[0] === r)}" ${q && !hit.length ? 'hidden' : ''}>
       <button class="mg-sub-head" data-action="mob-reg" data-r="${r}" aria-expanded="${open}"><span class="lbl">${label}</span>
         <span class="hint">${ms.length}</span><span class="chev">${open ? '▴' : '▾'}</span></button>
       <div class="yg-poses" ${open || q ? '' : 'hidden'}>${ms.map(m => {
         const on = chosen && chosen.has(m.id), det = mobOpenEx === `${ort}|${m.id}`;
-        return `<div class="yg-pose ${det ? 'open' : ''}" data-s="${esc(mobSearchStr(m))}" ${q && !mobSearchStr(m).includes(q) ? 'hidden' : ''}>
+        return `<div class="yg-pose ${det ? 'open' : ''}" data-id="${m.id}" ${q && !sc(m) ? 'hidden' : ''}>
           <div class="mob-pose-row"><button class="yg-pose-btn" data-action="mob-info" data-k="${ort}|${m.id}" aria-expanded="${det}">
             <span><b>${esc(m.de)}</b>${mobPrefMark(m.id)}<small>${esc(mobMeta(m))}</small></span><span class="yg-pose-r" aria-hidden="true">${det ? '▴' : '▾'}</span></button>
             ${pick ? `<button class="icon-btn mob-pick-btn ${on ? 'on' : ''}" data-action="mob-toggle" data-id="${m.id}" aria-pressed="${!!on}"
@@ -742,13 +763,25 @@ fields['mob-q'] = el => {  // wie die Yoga-Suche: nur ein- und ausblenden, das F
   mobQ = el.value;
   const q = mobQ.trim().toLowerCase();
   let any = false;
-  $view.querySelectorAll('.yg-cat').forEach(c => {
-    let hit = false;
-    c.querySelectorAll('.yg-pose').forEach(p => { const on = !q || p.dataset.s.includes(q); p.hidden = !on; if (on) hit = true; });
-    c.querySelector('.yg-poses').hidden = q ? !hit : mobOpenReg !== c.dataset.c;
+  const cats = [...$view.querySelectorAll('.yg-cat')];
+  const best = new Map();
+  cats.forEach(c => {
+    let hit = false, top = 0;
+    const box = c.querySelector('.yg-poses');
+    // v489: Übungen nach Punkten sortieren (DOM verschieben, das Suchfeld behält den Fokus)
+    const poses = [...c.querySelectorAll('.yg-pose')].map(p => {
+      const m = MOB_BY_ID.get(p.dataset.id), o = MOB_EX.indexOf(m), v = m ? mobPoseScore(q, m) : 0;
+      p.hidden = !!q && !v; if (!q || v) hit = true; top = Math.max(top, v);
+      return { p, o, v };
+    }).sort(mobRankSort);
+    poses.forEach(x => box.appendChild(x.p));
+    box.hidden = q ? !hit : mobOpenReg !== c.dataset.c;
     c.hidden = !!q && !hit;
     if (hit) any = true;
+    best.set(c, top);
   });
+  const parent = cats[0] && cats[0].parentNode, anchor = parent && parent.querySelector('.yg-none');
+  cats.map(c => ({ c, o: +c.dataset.o, v: best.get(c) })).sort(mobRankSort).forEach(x => parent.insertBefore(x.c, anchor));
   const none = $view.querySelector('.yg-none');
   if (none) none.hidden = !q || any;
 };

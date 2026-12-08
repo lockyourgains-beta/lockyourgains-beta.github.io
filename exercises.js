@@ -151,7 +151,6 @@ const EXERCISE_LIST = [
   ['Reverse Butterfly Maschine', A, 'schulter_hinten'],
   ['Reverse Butterfly Kabelzug', A, 'schulter_hinten'],
   ['Vorgebeugtes Seitheben (Kurzhantel)', A, 'schulter_hinten'],
-  ['Reverse Flys Kabelzug', A, 'schulter_hinten'],
   ['Aufrechtes Rudern Langhantel', N, 'schulter_seite'],
   ['Aufrechtes Rudern Kabelzug', N, 'schulter_seite'],
   // Schultern zu Hause
@@ -261,6 +260,7 @@ const EXERCISE_LIST = [
   ['Wadenheben Hackenschmidt', A, 'waden'],
   ['Wadenheben Multipresse', A, 'waden'],
   ['Sissy Squats', A, 'quadrizeps'],
+  ['Sissy Squats Hackenschmidt', A, 'quadrizeps'],  // v491 (User 2026-12-08): an der Hackenschmidt-Maschine, mit Gewicht
   ['Nordic Hamstring Curls', A, 'beinbeuger'],
   // Beine zu Hause
   ['Kniebeugen Eigengewicht', N, 'quadrizeps'],
@@ -580,7 +580,6 @@ const EX_PROFILE = {
   "Reverse Butterfly Maschine": 'reverse_fly',
   "Reverse Butterfly Kabelzug": 'reverse_fly',
   "Vorgebeugtes Seitheben (Kurzhantel)": 'raise_db',
-  "Reverse Flys Kabelzug": 'reverse_fly',
   "Aufrechtes Rudern Langhantel": 'upright',
   "Aufrechtes Rudern Kabelzug": 'raise_cable',
   "Schulterdrücken Kettlebell": 'ohp',
@@ -682,6 +681,7 @@ const EX_PROFILE = {
   "Wadenheben Hackenschmidt": 'calf_stand',
   "Wadenheben Multipresse": 'calf_stand',
   "Sissy Squats": 'sissy',
+  "Sissy Squats Hackenschmidt": 'sissy',
   "Nordic Hamstring Curls": 'nordic',
   "Kniebeugen Eigengewicht": 'squat',
   "Einbeinige Kniebeugen zum Stuhl": 'box',  // v440: der Stuhl begrenzt die Tiefe wie die Box
@@ -781,6 +781,8 @@ const EX_SPORTS = {
   },
 };
 // Weitere Suchbegriffe (v222): englische bzw. gängige Namen, damit z. B. „sled push“ oder „pull-ups“ die Übung findet
+// v485: zusammengelegte/umbenannte Übungen (alter Name klein -> neuer Name); upgradeData und loadDraft ziehen gespeicherte Daten mit
+const EX_RENAMED = { 'nordic curls': 'Nordic Hamstring Curls', 'reverse flys kabelzug': 'Reverse Butterfly Kabelzug' };
 const EX_ALIAS = {
   'Schlitten schieben': 'sled push', 'Schlitten ziehen (Sled Pull)': 'rope', 'Rudergerät': 'rowing row erg', "Farmer's Walk": 'farmers carry kettlebell',
   'Laufen': 'running run', 'Laufband': 'treadmill running', 'Wall Balls': 'wallball', 'SkiErg': 'ski erg',
@@ -789,6 +791,7 @@ const EX_ALIAS = {
   'Beinheben hängend': 'hanging leg raises', 'Plank (Unterarmstütz)': 'planke', 'Seitstütz': 'side plank',
   'Handstand-Liegestütze an der Wand': 'hspu handstand push-ups', 'Toter Hang (Dead Hang)': 'hängen',
   'Bulgarian Split Squats ohne Gewicht': 'split squats', 'Burpees': 'burpee',
+  'Sissy Squats Hackenschmidt': 'sissy hack squat maschine',
 };
 // v277: auf Englisch findet die Suche auch den englischen Namen
 const exSearchText = name => [name, EX_ALIAS[name], LANG !== 'de' ? tr(name) : ''].filter(Boolean).join(' ');
@@ -816,7 +819,7 @@ const UNI_LIST = new Set([
   'Rudern Maschine', 'Rudern Maschine eng', 'Rudern Maschine breit', 'Rudern Maschine Neutralgriff', 'Rudern Maschine Untergriff',
   'Rudern Maschine brustgestützt', 'Low Row Maschine', 'High Row Maschine', 'Schulterdrücken Maschine',
   'Seitheben Kabelzug', 'Seitheben Maschine', 'Y-Raises Kabelzug', 'Frontheben Kabelzug',
-  'Reverse Butterfly Maschine', 'Reverse Butterfly Kabelzug', 'Reverse Flys Kabelzug',
+  'Reverse Butterfly Maschine', 'Reverse Butterfly Kabelzug',
   'Bizepscurls Kabelzug hinter dem Körper (Bayesian)', 'Bizepscurls Maschine', 'Scottcurls Maschine',
   'Trizepsdrücken über Kopf Maschine', 'Trizepsmaschine', 'Dips Maschine',
   'Beinpresse', 'Beinpresse 45°', 'Beinpresse horizontal', 'Beinpresse vertikal', 'Beinstrecker', 'Beinbeuger liegend', 'Beinbeuger sitzend',

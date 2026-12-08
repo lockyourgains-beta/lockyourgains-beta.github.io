@@ -1025,8 +1025,6 @@ const rfPost = (T, us, fs) => Q => ({ ...Q, armR: Q.pp <= 0 ? Q.A0 : fbArmIK(ler
 const RFB = { view: 'back', at: [120, 190], s: .72, legR: [3, 0], ry: 0, T: [.4, .9, .3, 1.1], st: 1, kf: [[0, { ry: 0 }], [1, { ry: 84 }]] };
 fb('Reverse Flys', ['Band Pull-Aparts'], SH, ['trapez'], kfPose({ ...RFB, post: Q => ({ ...Q, armR: RFLY(Q.ry) }) }), J => ({ front: band(J.handR, J.handL) + grip(J.handR, 3) + grip(J.handL, 3) }));
 // Kabel auf Schulterhöhe (Seile gekreuzt); Reverse Butterfly am Kabel: Seilzüge oben, die Seile kommen von schräg oben
-fb('Reverse Flys Kabelzug', ['Reverse Flys Kabelzug'], SH, ['trapez'], kfPose({ ...RFB, post: Q => ({ ...Q, armR: RFLY(Q.ry, -2, 14) }) }),
-  J => ({ back: tower(8) + tower(223) + pulley([20, 60]) + pulley([220, 60]), front: ln2([20, 60], J.handR) + ln2([220, 60], J.handL) + grip(J.handR) + grip(J.handL) }));
 fb('Reverse Butterfly Kabelzug', ['Reverse Butterfly Kabelzug'], SH, ['trapez'], kfPose({ ...RFB, post: Q => ({ ...Q, armR: RFLY(Q.ry, 6, 14) }) }),
   J => ({ back: tower(8) + tower(223) + pulley([20, 16]) + pulley([220, 16]), front: ln2([20, 16], J.handR) + ln2([220, 16], J.handL) + grip(J.handR) + grip(J.handL) }));
 // vorgebeugtes Seitheben (Seite): Oberkörper fast waagerecht, die Arme heben sich seitlich – zur Kamera hin, deshalb werden sie im Bild kürzer
@@ -1147,6 +1145,20 @@ side('Hackenschmidt rückwärts', ['Hackenschmidt rückwärts (Reverse Hack)'], 
     const tF = (GY - 4 - q[1]) / rhD[1], F = [q[0] + rhD[0] * tF, GY - 4];
     return { back: ln2(F, [q[0] + rhD[0] * 96, q[1] + rhD[1] * 96], 'rail') + rect(F[0] - 6, GY - 5, 150 - F[0] + 6, 5, 'eq', 1.5) + rect(F[0] - 3, GY - 14, 6, 10, 'eq2') + solePlate(J, P.foot) + rect(139, 176, 7, 10, 'eq2'),
       front: padR(p[0], p[1], 8, 40, P.torso + 90) + padR(J.sh[0] + rhD[0] * 7, J.sh[1] + rhD[1] * 7, 14, 7, P.torso + 90) }; });
+// v491 (User 2026-12-08): Sissy Squats an der Hackenschmidt. Rücken am Polster, Füße tief und eng auf der Platte, Fersen angehoben
+// (nur der Ballen steht auf). Die Füße stehen auf der Verlängerung der Schiene: der Schlitten fährt direkt auf sie zu, die Knie
+// wandern weit über die Zehen, die Hüfte bleibt offen (Oberschenkel fast in einer Linie mit dem Oberkörper).
+const SHACK = { B: [110, 177], foot: -55, frac: .66 };
+const shackA = ankleOnBall(SHACK.B, SHACK.foot), SHACK_HIP = [shackA[0] + hackD[0] * .995 * LEG_L, shackA[1] + hackD[1] * .995 * LEG_L];
+// Standbild (u = 0) wie bei der Hackenschmidt unten: Schlitten so weit Richtung Füße, bis Hüfte–Knöchel nur noch frac × Beinlänge
+const SHACK_LOW = slideTo(SHACK_HIP, [-hackD[0], -hackD[1]], shackA, SHACK.frac * LEG_L);
+const SHACK_P = { hip: SHACK_LOW, torso: HACK.torso, leg: { to: shackA, bend: -1 }, foot: SHACK.foot, arm: [90, 90] };
+const SHACK_C0 = hackC(pose3({ ...SHACK_P, hip: SHACK_HIP }));
+side('Sissy Squats Hackenschmidt', ['Sissy Squats Hackenschmidt'], QU, [],
+  kfPose({ ...SHACK_P, T: [.5, 1.3, .3, 1.1], kf: sledKf(SHACK_LOW, hackD, shackA, .995), post: hackArm }),
+  (J, P) => { const c = hackC(J);
+    return { back: hackRail(SHACK_C0) + padR(c[0], c[1], 8, 76, P.torso + 90) + padR(SHACK.B[0] + 8, SHACK.B[1] + 3, 44, 6, -22) + rect(132, 178, 6, 12, 'eq2'),
+      front: padR(J.sh[0] - 2, J.sh[1] - 8, 14, 7, P.torso + 90) }; });
 // Pendulum: das Rückenpolster hängt an einem Pendelarm (Drehpunkt hinten oben) und schwingt auf einem Bogen
 const PEND = { hip: [102, 136], torso: -90, leg: { to: [146, 170], bend: -1 }, foot: -18 }, PEND_PIV = [-70, 96];
 const rotAb = (p, c, a) => { const r = r2(a), x = p[0] - c[0], y = p[1] - c[1]; return [c[0] + x * Math.cos(r) - y * Math.sin(r), c[1] + x * Math.sin(r) + y * Math.cos(r)]; };

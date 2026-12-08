@@ -1166,20 +1166,21 @@ function renderPantry() {
     </div>
     <div class="card pt-add"><h3>Hinzufügen</h3>
       <input class="inp pt-search" type="search" data-field="pt-search" value="${esc(ptQ)}" placeholder="Suchen, z. B. Hähnchen" autocomplete="off">
-      ${MG_GROUPS.map(([label], gi) => {
+      ${MG_GROUPS.map(([label], gi) => ({ label, gi, v: q ? Math.max(0, ...choices.filter(n => mgGroupOf(n) === gi).map(n => ptScore(q, n))) : 0 }))
+        .sort((a, b) => b.v - a.v || a.gi - b.gi).map(({ label, gi }) => {  // v490: Gruppe mit dem besten Treffer zuerst
         const ns = choices.filter(n => mgGroupOf(n) === gi).sort((a, b) => tr(mgShort(a)).localeCompare(tr(mgShort(b)), LOCALE()));
         if (!ns.length) return '';
         const sel = ns.filter(n => items.includes(n)).length, open = ptOpenG === gi;
-        return `<div class="pt-group" data-g="${gi}">
+        return `<div class="pt-group" data-g="${gi}" data-o="${gi}">
           <button class="mg-sub-head" data-action="pt-group" data-g="${gi}" aria-expanded="${open}"><span class="lbl">${label}</span>
             <span class="hint">${sel ? `${sel} ausgewählt` : ''}</span><span class="chev">${open ? '▴' : '▾'}</span></button>
-          <div class="variants pt-chips" ${open || q ? '' : 'hidden'}>${ns.map(n => {
+          <div class="variants pt-chips" ${open || q ? '' : 'hidden'}>${ns.map((n, o) => ({ n, o, v: ptScore(q, n) })).sort((a, b) => b.v - a.v || a.o - b.o).map(({ n, o, v }) => {
             const s = (n + ' ' + mgShort(n) + ' ' + tr(n) + ' ' + tr(mgShort(n))).toLowerCase();
-            return `<button class="vchip ${items.includes(n) ? 'on' : ''}" data-action="pt-toggle" data-n="${esc(n)}" data-s="${esc(s)}" aria-pressed="${items.includes(n)}" ${q && !s.includes(q) ? 'hidden' : ''}>${esc(mgShort(n))}</button>`;
+            return `<button class="vchip ${items.includes(n) ? 'on' : ''}" data-action="pt-toggle" data-n="${esc(n)}" data-s="${esc(s)}" data-o="${o}" aria-pressed="${items.includes(n)}" ${q && !v ? 'hidden' : ''}>${esc(mgShort(n))}</button>`;
           }).join('')}</div></div>`;
       }).join('')}
       <div class="pt-ext-box">${ptExtHtml(ptQ)}</div>
-      <p class="hint nut-small pt-none" ${q && !choices.some(n => (n + ' ' + mgShort(n) + ' ' + tr(n) + ' ' + tr(mgShort(n))).toLowerCase().includes(q)) && !ptExtHtml(ptQ) ? '' : 'hidden'}>Nichts gefunden.</p>
+      <p class="hint nut-small pt-none" ${q && !choices.some(n => ptScore(q, n)) && !ptExtHtml(ptQ) ? '' : 'hidden'}>Nichts gefunden.</p>
       <p class="hint nut-small">Nicht dabei? Tipp den Namen in die Suche, dann findest du auch Lebensmittel aus der großen Liste der App und deine eigenen.</p>
     </div>`;
   if (!items.length) return h;
@@ -1224,18 +1225,35 @@ views.pantry = { title: 'Was hast du zu Hause?', tab: 'nutrition', render: rende
 const ptOpenBtn = () => '<button class="btn nav pt-open-btn" data-action="pt-open-view">🧺 Was hast du zu Hause?<small>Gib an, was du zu Hause hast, und die App zeigt dir passende Gerichte</small></button>';
 
 // Suche: nur ein- und ausblenden, damit das Eingabefeld den Fokus behält
+// v490: Punkte eines Lebensmittels im Vorrat (Kurzname, voller Name, auf Englisch übersetzt)
+function ptScore(q, n) {
+  if (!q) return 0;
+  const xs = [mgShort(n), n, tr(mgShort(n)), tr(n)], v = Math.max(...xs.map(x => srchScore(q, x)));
+  // v492: Synonyme („Huhn“ → Hähnchen), etwas hinter den direkten Treffern
+  const alts = typeof srchAlts === 'function' ? srchAlts(q) : [];
+  const a = alts.length ? Math.max(...alts.flatMap(alt => xs.map(x => srchScore(alt, x)))) : 0;
+  return Math.max(v, a ? Math.max(1, a - 5) : 0);
+}
 fields['pt-search'] = el => {
   ptQ = el.value;
   const q = ptQ.trim().toLowerCase();
   let any = false;
+  const groups = [];
   $view.querySelectorAll('.pt-group').forEach(g => {
     const box = g.querySelector('.pt-chips'), open = ptOpenG === Number(g.dataset.g);
-    let hit = false;
-    box.querySelectorAll('[data-s]').forEach(b => { const on = !q || b.dataset.s.includes(q); b.hidden = !on; if (on) hit = true; });
+    let hit = false, top = 0;
+    const chips = [...box.querySelectorAll('[data-s]')].map(b => {
+      const v = ptScore(q, b.dataset.n), on = !q || v > 0;
+      b.hidden = !on; if (on) hit = true; top = Math.max(top, v);
+      return { el: b, v, o: +b.dataset.o };
+    });
+    srchReorder(chips);  // v490: passendste zuerst
     box.hidden = q ? !hit : !open;
     g.hidden = !!q && !hit;
     if (hit) any = true;
+    groups.push({ el: g, v: top, o: +g.dataset.o });
   });
+  srchReorder(groups, $view.querySelector('.pt-ext-box'));
   const ext = $view.querySelector('.pt-ext-box'), eh = ptExtHtml(ptQ);  // v428: weitere Lebensmittel aus der App
   if (ext) ext.innerHTML = eh;
   const none = $view.querySelector('.pt-none');

@@ -1206,7 +1206,6 @@ const LIB_EX = {
   'Reverse Butterfly Maschine': ['revfly', 'Brust zum Polster, Griffe nach hinten öffnen.', 'bar'],
   'Reverse Butterfly Kabelzug': ['revfly', 'Kabel überkreuz greifen, nach außen ziehen.'],
   'Vorgebeugtes Seitheben (Kurzhantel)': ['revfly', 'Oberkörper weit vorgebeugt, Arme seitlich heben.'],
-  'Reverse Flys Kabelzug': ['revfly', 'Am Kabel auf Schulterhöhe, Arme nach außen öffnen.'],
   'Aufrechtes Rudern Langhantel': ['uprightrow', 'Stange eng am Körper hochziehen.'],
   'Aufrechtes Rudern Kabelzug': ['uprightrow', 'Am Kabel von unten, gleichmäßige Spannung.'],
 
@@ -1304,6 +1303,7 @@ const LIB_EX = {
   'Wadenheben Hackenschmidt': ['calf', 'In der Hackenschmidt-Maschine, Fußballen auf der Kante.'],
   'Wadenheben Multipresse': ['calf', 'Stange auf dem Rücken, Fußballen auf einer Erhöhung.'],
   'Sissy Squats': ['sissy', 'Anspruchsvolle Übung für den vorderen Oberschenkel.'],
+  'Sissy Squats Hackenschmidt': ['sissy', 'In der Hackenschmidt-Maschine, Fersen hoch, Knie weit nach vorn, viel vorderer Oberschenkel.'],
   'Nordic Hamstring Curls': ['nordic', 'Kniend, Füße fixiert (Partner, Sofa oder Sprossenwand), Oberkörper so langsam wie möglich nach vorn absenken, mit den Händen abfangen. Sehr wirksam für die Beinrückseite, langsam steigern.'],
 
   // Bauch
@@ -1634,6 +1634,7 @@ const LIB_MOD = {
   'Kniebeugen Box': { addProps: [['r', 56, 114, 30, 34, 3]] },
   'Hackenschmidt-Kniebeugen (Hack Squat)': HACK,
   'Pendulum Squat': HACK,
+  'Sissy Squats Hackenschmidt': HACK,
   'Hackenschmidt rückwärts (Reverse Hack)': {
     gear: [{ at: 'sh', type: 'pad', off: [5, -5], r: 5, fixed: true }],
     each: [{ torso: -72, ua: 20, fa: -30 }, { torso: -46, ua: 40, fa: -10 }],

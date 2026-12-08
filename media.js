@@ -461,6 +461,7 @@ function renderVideo({ name, id, cmp }) {
       `<button class="${vidState.rate === r ? 'on' : ''}" data-action="vid-speed" data-r="${r}">${l}</button>`).join('')}</div>
     <div class="vid-tools3">${VID_MODES.map(([m]) => `<button class="btn${vidState.mode === m ? ' primary' : ''}" data-action="vid-mode" data-m="${m}">${vidModeLabel(m)}</button>`).join('')}</div>
     <p class="hint vid-mode-hint" data-vmhint ${vidState.mode ? '' : 'hidden'}>${vidModeHint()}</p>
+    <p class="hint vid-draw-help" data-vhelp ${vidState.mode ? 'hidden' : ''}>So zeichnest du eine Linie: Halte das Video an der passenden Stelle an, tipp auf „✏️ Linie“ und dann nacheinander auf Anfang und Ende der Linie im Video. Fast senkrechte oder waagerechte Linien richtet die App automatisch gerade aus. Winkel und Hantelweg funktionieren ähnlich, die ausführliche Anleitung steht ganz unten.</p>
     <button class="btn vid-clear" data-action="vid-lines-clear">Zeichnungen löschen</button>
     <p class="hint">Tipp aufs Video zum Abspielen oder Anhalten. ‹ und › gehen ein einzelnes Bild zurück oder vor.</p>
     ${typeof poseCardHtml === 'function' ? recs.map(r => poseCardHtml(r, name, two)).join('') : ''}
@@ -734,6 +735,8 @@ function vidDrawBtn() {
   document.querySelectorAll('[data-action="vid-mode"]').forEach(b => { b.classList.toggle('primary', vidState.mode === b.dataset.m); b.textContent = vidModeLabel(b.dataset.m); });
   const h = document.querySelector('[data-vmhint]');
   if (h) { h.textContent = vidModeHint(); h.hidden = !vidState.mode; }
+  const help = document.querySelector('[data-vhelp]');  // v486: kurze Erklärung nur, solange kein Werkzeug aktiv ist
+  if (help) help.hidden = !!vidState.mode;
 }
 actions['vid-mode'] = el => {
   const m = el.dataset.m, ids = [current.params.id, current.params.cmp].filter(Boolean);

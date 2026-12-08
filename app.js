@@ -172,12 +172,28 @@ function upgradeData(d) {
   if (!d.cycleShift) d.cycleShift = {};
   // Umbenannte Übungen: Pläne und Trainings ziehen mit, damit Verlauf und Vergleich weiter passen
   // (läuft schon beim Laden ganz oben – daher hier keine Hilfsfunktionen von weiter unten)
-  const renamed = { 'nordic curls': 'Nordic Hamstring Curls' };
-  for (const [from, to] of Object.entries(renamed)) {
-    const key = x => String(x || '').trim().toLowerCase();
+  // v485 (User 2026-12-07): „Reverse Flys Kabelzug“ ist dieselbe Übung wie „Reverse Butterfly Kabelzug“ und entfällt
+  for (const [from, to] of Object.entries(EX_RENAMED)) {
+    const key = x => String(x || '').trim().toLowerCase(), kt = key(to);
     const fix = o => { if (o && key(o.name) === from) o.name = to; if (o && key(o.replacedFrom) === from) o.replacedFrom = to; };
-    for (const p of d.plans) for (const day of p.days || []) (day.exercises || []).forEach(fix);
-    for (const s of d.sessions || []) (s.entries || []).forEach(fix);
+    for (const p of d.plans) for (const day of p.days || []) {
+      const had = (day.exercises || []).some(e => e && key(e.name) === kt);
+      // stand schon die neue Übung im selben Trainingstag, fällt die alte dort weg statt doppelt zu erscheinen
+      if (had) day.exercises = day.exercises.filter(e => !e || key(e.name) !== from);
+      (day.exercises || []).forEach(fix);
+    }
+    for (const s of d.sessions || []) {
+      (s.entries || []).forEach(fix);
+      // beide im selben Training: Sätze zu einem Eintrag zusammenlegen
+      const same = (s.entries || []).filter(e => e && key(e.name) === kt);
+      if (same.length > 1 && same.every(e => Array.isArray(e.sets))) {
+        same[0].sets.push(...same.slice(1).flatMap(e => e.sets));
+        s.entries = s.entries.filter(e => !same.slice(1).includes(e));
+      }
+    }
+    for (const m of [d.exKinds, d.hintsDismissed, d.hintOff && d.hintOff.ex, d.hintOff && d.hintOff.low])
+      if (m && m[from] !== undefined) { if (m[kt] === undefined) m[kt] = m[from]; delete m[from]; }
+    for (const z of d.painLog || []) if (z && key(z.ex) === from) z.ex = to;
   }
   if (!d.tour) d.tour = { seen: {}, off: false };       // Einführungen: gesehene Schritte (tour.js)
   if (!d.hintOff) d.hintOff = { all: false, ex: {}, low: {} };  // ausgeblendete Hinweise im Training (siehe bwHint)
@@ -459,6 +475,8 @@ function loadDraft() {
     const day = d && data.plans.flatMap(p => p.days).find(x => x.id === d.dayId);
     if (day && day.name.trim()) d.dayName = day.name;
     if (d && d.progression && !d.own) d.progression.load = true;  // v347: Knopf „Gewicht & Wdh.“ entfallen
+    // v485: zusammengelegte Übungen auch im laufenden Training umbenennen
+    if (d) for (const e of d.entries || []) { const to = e && EX_RENAMED[nameKey(e.name || '')]; if (to) e.name = to; }
     return d;
   } catch (e) { return null; }
 }
@@ -650,7 +668,8 @@ function toast(msg) {
   clearTimeout(toast.timer);
   // lange Mitteilungen bleiben länger stehen (v219); v328 (User): beim Hinzufügen 50 % länger
   const add = /hinzugefügt|übernommen|wieder geöffnet/.test(String(msg));
-  toast.timer = setTimeout(() => { $toast.hidden = true; }, Math.min(6000, 2200 + Math.max(0, String(msg).length - 50) * 35) * (add ? 1.5 : 1));
+  // v484 (User 2026-12-07): alle Mitteilungen eine Sekunde länger
+  toast.timer = setTimeout(() => { $toast.hidden = true; }, Math.min(6000, 2200 + Math.max(0, String(msg).length - 50) * 35) * (add ? 1.5 : 1) + 1000);
 }
 
 /* ---------- Eigene Fenster statt System-Pop-ups (v219, User 2026-11-12) ----------
@@ -1645,7 +1664,7 @@ const ASSIST = /curls|bizeps|seitheben|frontheben|trizeps|kickbacks|stirndrucken
 
 // Eigengewichtsübungen: Steigerung nur über die Wdh. (kg-Spalte = Körpergewicht), kein automatisches Aufwärmen.
 // ex.bwLoad = true: Gewichtsprogression trotzdem an (z. B. mit Zusatzgewicht) – dann wie eine normale Übung.
-const BODYWEIGHT = /^(klimmzuge(?!.*(zusatzgewicht|assist))|dips \((brust|trizeps)\)|bankdips|liegestutze|hyperextensions \(|sissy squats|nordic|crunches( schragbank)?$|sit-ups|beinheben|knieheben|plank|seitstutz|bauchroller|burpees|glute bridge|pike-liegestutze|diamant-liegestutze|rudern umgekehrt|kniebeugen eigengewicht|einbeinige kniebeugen|bulgarian split squats ohne|ausfallschritte eigengewicht|beincurls am boden|hip thrust am sofa|seitliches beinheben|clamshells|copenhagen|wadenheben an der treppe|dead bug|superman|y-t-w|archer-|pseudo-planche|einarmige (liegestutze|klimmzuge)|klatsch-|handstand|ring-|dips an der geraden|planche|negative klimmzuge|schulterblatt-klimmzuge|muscle-ups|front lever|back lever|toter hang|shrimp|sprung-kniebeugen|wandsitzen|hollow|l-sit|toes to bar|dragon flag|scheibenwischer|burpee-weitsprunge|freier handstand|stutz halten|tuck l-sit|v-sit)/;  // v222: Calisthenics
+const BODYWEIGHT = /^(klimmzuge(?!.*(zusatzgewicht|assist))|dips \((brust|trizeps)\)|bankdips|liegestutze|hyperextensions \(|sissy squats(?! hackenschmidt)|nordic|crunches( schragbank)?$|sit-ups|beinheben|knieheben|plank|seitstutz|bauchroller|burpees|glute bridge|pike-liegestutze|diamant-liegestutze|rudern umgekehrt|kniebeugen eigengewicht|einbeinige kniebeugen|bulgarian split squats ohne|ausfallschritte eigengewicht|beincurls am boden|hip thrust am sofa|seitliches beinheben|clamshells|copenhagen|wadenheben an der treppe|dead bug|superman|y-t-w|archer-|pseudo-planche|einarmige (liegestutze|klimmzuge)|klatsch-|handstand|ring-|dips an der geraden|planche|negative klimmzuge|schulterblatt-klimmzuge|muscle-ups|front lever|back lever|toter hang|shrimp|sprung-kniebeugen|wandsitzen|hollow|l-sit|toes to bar|dragon flag|scheibenwischer|burpee-weitsprunge|freier handstand|stutz halten|tuck l-sit|v-sit)/;  // v222: Calisthenics
 // Bandübungen laufen wie Eigengewicht (ohne kg, Steigerung über die Wdh.), dazu die Bandstufe (siehe bandShift)
 const isBodyweightName = name => BODYWEIGHT.test(norm(String(name || '').trim())) || isBandName(name);
 const isBodyweight = ex => !!ex && !ex.bwLoad && isBodyweightName(ex.name);
@@ -2260,7 +2279,50 @@ function estDuration(day, week, plan = activePlan(), deload = false, warm = true
   });
   // v355: Mobility vor dem Training (1 min je Satz); nicht beim Vergleich mit der Zeitwahl im Assistenten (warm = false)
   const mob = warm && typeof mobDay === 'function' ? mobMinutes(mobDay(day, plan)) : 0;
-  return seqMinutes(items, dayPairs(exs, ssOn(plan))) + mob;  // Supersätze (v210): kürzere Pausen im Wechsel
+  // v487: angezeigte Dauer mit dem persönlichen Faktor aus den gemessenen Trainings (Assistent und Zeitwahl-Vergleich: warm = false, ohne)
+  return (seqMinutes(items, dayPairs(exs, ssOn(plan))) + mob) * (warm ? durFactor() : 1);  // Supersätze (v210): kürzere Pausen im Wechsel
+}
+/* v487 (User 2026-12-07): Die angezeigte Dauer gleicht sich mit der Zeit an die gemessenen Trainingszeiten an, Ausreißer zählen nicht.
+   Je Training: tatsächliche Dauer / Grundschätzung dessen, was wirklich gemacht wurde (session.est beim Speichern; ältere Trainings
+   werden nachgerechnet). Aus den letzten DUR_N Trainings: Werte unter 40 % oder über 250 % fallen weg (z. B. vergessen zu speichern),
+   danach alles, was mehr als 3 MAD (mindestens 15 Prozentpunkte) vom Median abweicht. Ab DUR_MIN_N übrigen Trainings gilt deren
+   Mittelwert als Faktor (0,6 bis 1,6; Abweichungen unter 3 % zählen nicht). */
+const DUR_N = 20, DUR_MIN_N = 3;
+let durCache = null;
+function sessionEstRaw(s) {
+  if (s.est) return s.est;
+  try {
+    const mob = (s.mob || []).reduce((a, m) => a + (m.done || 0), 0) * (typeof MOB_MIN !== 'undefined' ? MOB_MIN : 1);
+    return entriesMinutes(s.entries) + mob;
+  } catch (e) { return 0; }
+}
+function durFactorInfo() {
+  const last = data.sessions[data.sessions.length - 1];
+  const key = data.sessions.length + '|' + (last ? last.id + last.duration : '');
+  if (durCache && durCache.key === key) return durCache;
+  durCache = { key, f: 1, n: 0, out: 0 };  // gegen Rekursion, falls die Schätzung selbst nachfragt
+  const ss = data.sessions.filter(s => s.duration > 0 && (s.entries || []).length)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-DUR_N);
+  const all = ss.map(s => { const e = sessionEstRaw(s); return e >= 10 ? s.duration / e : null; }).filter(r => r != null);
+  const med = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  const r = all.filter(x => x >= 0.4 && x <= 2.5);
+  let f = 1, keep = [];
+  if (r.length >= DUR_MIN_N) {
+    const m = med(r), tol = Math.max(0.15, 3 * 1.4826 * med(r.map(x => Math.abs(x - m))));
+    keep = r.filter(x => Math.abs(x - m) <= tol);
+    if (keep.length >= DUR_MIN_N) f = Math.min(1.6, Math.max(0.6, keep.reduce((a, x) => a + x, 0) / keep.length));
+  }
+  if (Math.abs(f - 1) < 0.03) f = 1;
+  return durCache = { key, f: Math.round(f * 100) / 100, n: keep.length, out: keep.length ? all.length - keep.length : 0 };
+}
+const durFactor = () => durFactorInfo().f;
+// Satz für die Erklärungen; leer, solange noch nicht angepasst wird
+function durFactorText() {
+  const { f, n, out } = durFactorInfo();
+  if (f === 1) return '';
+  const p = Math.round(Math.abs(f - 1) * 100);
+  return ` Angepasst an deine bisherigen Trainings: Du brauchst im Schnitt etwa ${p} % ${f > 1 ? 'länger' : 'weniger'} als diese Grundschätzung`
+    + ` (aus ${n} Trainings${out ? `, ${out} Ausreißer nicht mitgezählt` : ''}).`;
 }
 // Dauer der Übungen eines laufenden Trainings (wie trimToTime, alle Sätze)
 const entriesMinutes = entries => seqMinutes(entries.map(en => {
@@ -3459,7 +3521,7 @@ const cycleWeekLabel = (w, bw = data.cycle.buildWeeks) => w > bw ? 'Deload-Woche
 
 /* ---------- Trainingsdauer ---------- */
 
-const fmtDur = min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
+const fmtDur = m => (min => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`)(Math.round(m));  // v487: gerundet (Faktor)
 
 function fmtClock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -5206,7 +5268,7 @@ function renderStart() {
     + (planDayOrder && data.days.length > 1 ? planDayOrderHtml()
       : data.days.map((d, i) => dayBtn(d, i) + (d === nextDay && !draft ? `<div class="tl-attach">${timeLimitHtml()}</div>` : '')).join('')
         + (data.days.length > 1 ? '<button class="btn outline center pday-order-btn" data-action="pday-order">⇅ Reihenfolge der Tage ändern</button>' : '')
-        + (data.days.some(d => d.exercises.some(e => e.name.trim())) ? `<p class="hint est-note">⏱ Die Zeiten sind geschätzt, mit Aufwärmen. ${EST_MORE}</p>` : ''));
+        + (data.days.some(d => d.exercises.some(e => e.name.trim())) ? `<p class="hint est-note">⏱ Die Zeiten sind geschätzt, mit Aufwärmen${durFactor() !== 1 ? ', und an deine bisherigen Trainingszeiten angepasst' : ''}. ${EST_MORE}</p>` : ''));
   const tlAttached = !draft && !!nextDay;
   const tlShown = !draft && !tlAttached && (timeEdit || limit);
   if (tlShown) h += timeLimitHtml();
@@ -5252,7 +5314,7 @@ function tcPickInit() {
 function timeEditHtml() {
   if (!draft.timePick) tcPickInit();
   const full = draft.timeFull, pick = draft.timePick;
-  const est = tcMinutes(full.map((f, k) => ({ en: f, n: pick[k] }))) + mobMinutes(draft.mob);  // v355: mit Mobility
+  const est = (tcMinutes(full.map((f, k) => ({ en: f, n: pick[k] }))) + mobMinutes(draft.mob)) * durFactor();  // v355: mit Mobility; v487: Faktor
   const rows = full.map((f, k) => {
     const n = pick[k], max = f.sets.length, min = tcDone(tcFind(f));
     return `<div class="tc-row${n ? '' : ' off'}"><span class="tc-name">${esc(f.name)}<small>${n ? `${n} von ${max} Sätzen` : 'fällt heute weg'}</small></span>
@@ -5783,6 +5845,7 @@ function renderPlan() {
     h += `<p class="hint explain">Geschätzte Trainingsdauer: je Satz 1 Minute, dazu Pause nach jedem Satz: Grundübungen 4, normale Übungen 3,
       Isolationsübungen 2 Minuten${ssOn() ? '; im Supersatz 2 Minuten nach jedem Satz, bei zwei Isolationsübungen 90 Sekunden' : ''}.
       Jeder Aufwärmsatz zählt mit ${WARM_MIN} Minuten (Satz, Pause und passendes Gewicht suchen). ${EST_MORE}</p>`;
+    if (durFactor() !== 1) h += `<p class="hint explain">⏱ ${durFactorText().trim()}</p>`;
   }
   if (active.own) {
     return h + `<button class="btn center" data-action="add-day">+ Trainingstag hinzufügen</button>
@@ -6029,7 +6092,7 @@ function volumeSummary(day) {
   const weeks = Array.from({ length: bw }, (_, w) => autoSetsForDay(day, w + 1, false, data.volume, false, w === 0 ? introLift(day) : null));  // v469
   const deload = autoSetsForDay(day, 0, true);
   const sum = (m, g) => day.exercises.filter(e => groupOf(e) === g && m.has(e.id)).reduce((a, e) => a + m.get(e.id), 0);
-  let h = '<div class="card"><h2>Sätze pro Muskelgruppe</h2><div class="table-wrap"><table class="rir"><tr><th></th>' +
+  let h = '<div class="card"><div class="table-wrap"><table class="rir"><tr><th></th>' +
     weeks.map((_, w) => `<th>${w === 0 ? 'Intro' : 'W' + (w + 1)}</th>`).join('') + '<th>Deload</th></tr>';
   for (const g of dayGroups(day)) {
     const has = day.exercises.some(e => e.name.trim() && groupOf(e) === g);
@@ -6332,6 +6395,10 @@ function dayReorderHtml(day) {
       Ein schon begonnenes Training behält seine Reihenfolge.</p></div>`;
 }
 
+// v488 (User 2026-12-07): Beim Öffnen eines Trainingstags ist alles eingeklappt (Erklärung, Sätze pro Muskelgruppe, Mobility,
+// jede Übung). dayOpen merkt sich, was aufgeklappt wurde, bis ein Trainingstag neu geöffnet wird ('open-day').
+const dayOpen = new Set();
+const dayFold = (k, title, inner) => `<details class="award-cat day-fold" ${dayOpen.has(k) ? 'open' : ''}><summary data-action="day-fold" data-k="${k}">${title}</summary>${dayOpen.has(k) ? inner : ''}</details>`;
 function renderDay({ id }) {
   const day = findDay(id);
   if (!day) return '<p class="hint">Trainingstag nicht gefunden.</p>';
@@ -6354,7 +6421,7 @@ function renderDay({ id }) {
       .filter(([t]) => t || feat('day-free') || !dayIntensity(day)).map(([t, label]) =>
       `<button class="vchip ${(dayIntensity(day) && okRange(day.repRange) ? 'custom' : dayIntensity(day) || '') === t ? 'on' : ''}" data-action="day-type" data-t="${t}">${label}</button>`).join('')}
     </div>${dayIntensity(day) && okRange(day.repRange) ? rangeInputHtml('day', day.repRange) : ''}` : ''}
-    <p class="hint explain">${!feat('day-reprange') ? 'Sätze, Wiederholungen und Gewichte rechnet die App automatisch aus.' : dayIntensity(day) && okRange(day.repRange)
+    ${!feat('day-reprange') ? '<p class="hint explain">Sätze, Wiederholungen und Gewichte rechnet die App automatisch aus.</p>' : dayFold('help', 'ⓘ Erklärung: Niedrig, Hoch, Eigener, Frei', `<div class="card day-help"><p class="hint explain">${dayIntensity(day) && okRange(day.repRange)
       ? 'Eigener Bereich: gilt für alle Übungen dieses Tages. Einzelne Übungen kannst du darunter abweichend einstellen. Sätze und Tank rechnet die App weiter automatisch. Gestartet wird am unteren Ende, über dem oberen Ende gibt es die nächste Gewichtsstufe.'
       : dayIntensity(day)
       ? `${{ heavy: 'Niedrig: mehr Gewicht, weniger Wiederholungen', light: 'Hoch: weniger Gewicht, mehr Wiederholungen' }[dayIntensity(day)]}. Beides sind intensive Trainingstage, nur mit unterschiedlicher Belastung.
@@ -6364,15 +6431,14 @@ function renderDay({ id }) {
         Die Satz-Vorgabe der Muskelgruppen gilt an diesem Tag nicht, und der Tag zählt nicht im Wochenvolumen mit. Gewicht und Tank steuert
         die App weiter: Schaffst du in Satz 1 mehr Wiederholungen als eingestellt, schlägt sie die nächste Gewichtsstufe vor. Im Deload
         halbiert sie die Sätze. Gut für einen Zusatztag oder einen Tag, den du ganz selbst gestalten willst.`}</p>
-    ${feat('day-reprange') ? `<details class="prog-help"><summary>ⓘ Niedrig, Hoch, Eigener, Frei: der Unterschied</summary>
       <p>Niedrig und Hoch: feste Wiederholungsbereiche je Übungsart, niedrig mit mehr Gewicht, hoch mit weniger.
         Die Sätze rechnet die App aus dem Wochenvolumen der Muskelgruppe.</p>
       <p>Eigener: wie Niedrig und Hoch, nur mit deinem eigenen Bereich von bis für alle Übungen des Tages.
         Die Sätze rechnet die App weiter selbst.</p>
       <p>Frei: Sätze und Wiederholungen stellst du bei jeder Übung selbst ein, unabhängig vom Wochenvolumen.
         Beim Umstellen übernimmt die App die bisherigen Werte des Tages, du kannst sie danach ändern.</p>
-      <p>In allen vier Fällen steigert die App Gewicht und Wiederholungen und gibt den Tank vor.</p></details>` : ''}
-    ${feat('day-volume') ? volumeSummary(day) : ''}
+      <p>In allen vier Fällen steigert die App Gewicht und Wiederholungen und gibt den Tank vor.</p></div>`)}
+    ${feat('day-volume') && dayIntensity(day) ? dayFold('vol', 'Sätze pro Muskelgruppe', volumeSummary(day)) : ''}
     ${typeof mobPlanHtml === 'function' ? mobPlanHtml(day) : ''}
     <h2>Übungen</h2>${dayReorderHtml(day)}`;
   if (dayReorder === day.id) return h;
@@ -6383,6 +6449,15 @@ function renderDay({ id }) {
   day.exercises.forEach((ex, i) => {
     const isAuto = autoDeload.has(ex.id);
     const pr = pairs.get(i);
+    // v488: Übung eingeklappt; neue (noch ohne Namen) und gerade bearbeitete bleiben offen
+    const fk = 'ex:' + ex.id;
+    if (!ex.name.trim() || (ssPick && ssPick.day === day.id && ssPick.i === i)) dayOpen.add(fk);
+    const exOpen = dayOpen.has(fk);
+    const sw = isAuto ? autoWeeks.map(m => m.get(ex.id) || 0) : [ex.sets, ex.setsEnd != null ? ex.setsEnd : ex.sets];
+    const sLo = Math.min(...sw), sHi = Math.max(...sw);
+    const sum = [sLo === sHi ? `${sLo} ${sLo === 1 ? 'Satz' : 'Sätze'}` : `${sLo}–${sHi} Sätze`,
+      `${isAuto || dayIntensity(day) ? repRangeText(day, ex) : ex.reps} Wdh.`,
+      !isBodyweight(ex) && feat('tr-max') && ex.max10 != null ? `${fmtNum(ex.max10)} kg` : ''].filter(Boolean);
     if (pr && pr.role === 'A') h += `<div class="ss-wrap plan">${ssPlanHead(day, pr)}`;
     h += `<div class="card pex${pr ? ' ss-card' : ''}">
       <div class="ex-name-row">${pr ?`<span class="ss-badge">${pr.role}</span>` : ''}
@@ -6392,7 +6467,8 @@ function renderDay({ id }) {
         <button class="info-btn" data-action="lib-open" data-i="${i}" aria-label="Ausführung ansehen"
           ${libEntry(ex.name) ? '' : 'hidden'}>i</button>${planDelBtn(i)}
       </div>
-      <div class="suggest" hidden></div>
+      ${ex.name.trim() ? `<button class="pex-sum" data-action="day-fold" data-k="${fk}" aria-expanded="${exOpen}">${sum.map(x => `<span>${x}</span>`).join('')}<span class="chev" aria-hidden="true">${exOpen ? '▴' : '▾'}</span></button>` : ''}
+      ${exOpen ? `<div class="suggest" hidden></div>
       ${planSwapHtml(day, ex, i)}
       ${ssPick && ssPick.day === day.id && ssPick.i === i ? ssPickHtml(day, i) : ''}
       ${feat('tr-compare') ? planCompare(ex, day) : ''}
@@ -6426,7 +6502,7 @@ function renderDay({ id }) {
         feat('tr-variants') && pexExecOpt(ex, i, isAuto ? Math.max(...autoWeeks.map(m => m.get(ex.id) || 0)) : setsMaxOf(ex)),
         feat('tr-variants') && ex.name.trim() && pexTechOpt(ex, i),
         feat('tr-topset') && ex.name.trim() && !isBodyweight(ex) && pexSchemeOpt(ex, i),
-        !isBodyweight(ex) && feat('tr-max') && feat('tr-step') && pexStepOpt(ex, i)])}
+        !isBodyweight(ex) && feat('tr-max') && feat('tr-step') && pexStepOpt(ex, i)])}` : ''}
     </div>`;
     if (pr && pr.role === 'B') h += '</div>';
   });
@@ -6572,12 +6648,19 @@ function libRow(name) {
     <span class="lib-txt">${esc(name)}<small>${kind}${(pf => pf ? ` | <span class="prof-txt prof-${pf.p}">${EX_PROF_LABEL[pf.p]}</span>` : '')(typeof exProfile === 'function' && exProfile(name))}</small></span></button>`;
 }
 
+// v490: Punkte einer Übung für eine Suche (Name, englischer Name, Zweitnamen; Muskelgruppe 30)
+function exSearchScore(q, n, g = groupOf({ name: n })) {
+  const names = [n, ...(LANG !== 'de' && typeof tr === 'function' ? [tr(n)] : [])];
+  const v = Math.max(...names.map(x => srchScore(q, x, exSearchText(n))));
+  return Math.max(v, g && srchGroupHit(q, MUSCLES[g]) ? 30 : 0);
+}
 function libResults() {
-  const q = norm(libQuery.trim());
+  const q = libQuery.trim();
   if (!q) return '';
-  const qw = q.split(/[^a-z0-9]+/).filter(Boolean);  // v222: auch englische Begriffe, jedes Wort für sich
-  const hits = EXERCISE_LIST.filter(([n]) => { const t = norm(exSearchText(n)); return t.includes(q) || (qw.length > 1 && qw.every(w => t.includes(w))); }).slice(0, 40);
-  return hits.length ? hits.map(([n]) => libRow(n)).join('') : '<p class="hint">Keine Übung gefunden.</p>';
+  // v490: passendste zuerst; Suche nach einer Muskelgruppe (z. B. „Brust“, „Schulter“) bringt danach deren Übungen
+  const hits = EXERCISE_LIST.map(([n, , g], o) => ({ n, o, v: exSearchScore(q, n, g) })).filter(x => x.v > 0)
+    .sort((a, b) => b.v - a.v || a.o - b.o).slice(0, 60);
+  return hits.length ? hits.map(x => libRow(x.n)).join('') : '<p class="hint">Keine Übung gefunden.</p>';
 }
 
 function renderLibrary() {
@@ -6733,7 +6816,13 @@ function renderLibEx({ name }) {
 
 // v482 (User 2026-12-07): bei allen Brustübungen (Gruppe Brust, auch eigene Übungen) der Hinweis, dass die Schulterblätter leicht mitwandern
 const CHEST_SCAP_TIP = 'Die Schulterblätter sollten leicht mitwandern: Beim Drücken oder Zusammenführen gehen sie etwas mit nach vorn, beim Zurückgehen wieder nach hinten. Halte sie nicht starr zusammengepresst.';
-const libTips = (t, g) => g === 'brust' ? [...(t.tips || []), CHEST_SCAP_TIP] : (t.tips || []);
+// v483 (User 2026-12-07): bei allen Kraftübungen Hinweis auf Zielmuskel und Mind-Muscle-Connection (nicht Ganzkörper/Ausdauer;
+// unterer Rücken eigene Fassung, weil „aus dem unteren Rücken heraus“ beim Kreuzheben falsch wäre)
+const mmcTip = g => g === 'ruecken_unten'
+  ? 'Baue eine gute Verbindung zu den arbeitenden Muskeln auf, die Mind-Muscle-Connection: Spüre bewusst, wie Rückenstrecker, Gesäß und Beinbeuger anspannen. Der Rücken bleibt dabei stabil und gerade, die Bewegung kommt aus der Hüfte.'
+  : !MUSCLES[g] || g === 'ganzkoerper' || g === 'ausdauer' ? ''
+  : `Führe die Bewegung möglichst aus dem Zielmuskel aus (hier: ${MUSCLES[g]}) und baue eine gute Verbindung zu ihm auf, die Mind-Muscle-Connection: Achte bewusst darauf, wie er sich anspannt und wieder dehnt, statt das Gewicht nur irgendwie zu bewegen. Ein etwas leichteres Gewicht und ein ruhiges Tempo helfen dabei.`;
+const libTips = (t, g) => [...(t.tips || []), ...(g === 'brust' ? [CHEST_SCAP_TIP] : []), ...(mmcTip(g) ? [mmcTip(g)] : [])];
 // v346: Widerstandsprofil (Last in der Dehnung, ausgeglichen, Last in der Kontraktion) mit Begründung
 function libProfileCard(name) {
   const pf = typeof exProfile === 'function' && exProfile(name);
@@ -7452,6 +7541,39 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 492, date: '2026-12-08', items: [
+    ["Lebensmittelsuche: Sie kennt jetzt gleichbedeutende Wörter, z. B. findet „Huhn“ auch Hähnchen, „Erdapfel“ die Kartoffel, „Topfen“ den Quark oder „Semmel“ das Brötchen. Das gilt im Ernährungstagebuch, im Vorrat und bei den Zutaten eigener Rezepte. Treffer zum genau eingetippten Wort stehen weiter vorn."],
+  ] },
+  { v: 491, date: '2026-12-08', items: [
+    ["Neue Übung Sissy Squats Hackenschmidt: Sissy Squats mit Gewicht an der Hackenschmidt-Maschine, mit bewegter Figur, Anleitung und Einträgen im Muskel-Lexikon. Sie zählt als Assistenzübung für den vorderen Oberschenkel."],
+  ] },
+  { v: 490, date: '2026-12-07', items: [
+    ["Suchen: Alle Suchen zeigen jetzt die passendsten Treffer zuerst, also zuerst den genauen Namen, dann Namen, die mit dem Suchbegriff beginnen, und erst danach Treffer in Beschreibungen. Das gilt für Übungsbibliothek, Übungsvorschläge beim Eintippen, Yoga, Mobility, Verlauf und Vorrat."],
+    ["Übungsbibliothek: Die Suche nach einer Muskelgruppe, z. B. Brust oder Schulter, zeigt nach den Namenstreffern auch alle Übungen dieser Muskelgruppe."],
+    ["Yoga-Suche: Sie findet jetzt auch Haltungen über Kategorie und Wirkung, z. B. „Hüfte“ die Hüftöffner oder „Schulter“ Haltungen, die die Schultern öffnen."],
+  ] },
+  { v: 489, date: '2026-12-07', items: [
+    ["Mobility-Suche: Suchst du nach einer Körperpartie, z. B. Schulter oder Hüfte, erscheinen jetzt nur die Übungen für diesen Bereich. Andere Suchbegriffe wie „Kniebeugen“ finden wie bisher alle Übungen, die dazu passen."],
+  ] },
+  { v: 488, date: '2026-12-07', items: [
+    ["Trainingstage im Plan: Beim Öffnen ist jetzt alles eingeklappt, auch jede einzelne Übung. Pro Übung siehst du kurz Sätze, Wiederholungen und Gewicht, ein Tipp klappt die Einstellungen auf."],
+  ] },
+  { v: 487, date: '2026-12-07', items: [
+    ["Trainingsdauer: Die angezeigte Dauer gleicht sich jetzt mit der Zeit an deine tatsächlich gemessenen Trainingszeiten an. Ab 3 Trainings rechnet die App aus, ob du im Schnitt länger oder kürzer brauchst als geschätzt. Ausreißer, z. B. wenn das Speichern vergessen wurde, zählen dabei nicht."],
+  ] },
+  { v: 486, date: '2026-12-07', items: [
+    ["Videos: Unter den Knöpfen Linie, Winkel und Hantelweg steht jetzt eine kurze Erklärung, wie man eine Linie einzeichnet."],
+  ] },
+  { v: 485, date: '2026-12-07', items: [
+    ["Übungen: „Reverse Flys Kabelzug“ und „Reverse Butterfly Kabelzug“ waren dieselbe Übung. Es gibt jetzt nur noch „Reverse Butterfly Kabelzug“. Pläne, Verlauf und Rekorde der alten Übung laufen automatisch dort weiter."],
+  ] },
+  { v: 484, date: '2026-12-07', items: [
+    ["Mitteilungen wie „Gespeichert“ oder „Geändert“ bleiben jetzt eine Sekunde länger stehen."],
+  ] },
+  { v: 483, date: '2026-12-07', items: [
+    ["Übungen: Unter „Darauf achten“ steht jetzt bei allen Kraftübungen der Hinweis, die Bewegung möglichst aus dem Zielmuskel auszuführen und eine gute Verbindung zu ihm aufzubauen, die Mind-Muscle-Connection."],
+    ["Design Golden Era: Die Langhantel am Strand trägt jetzt nur noch eine Scheibe pro Seite."],
+  ] },
   { v: 482, date: '2026-12-07', items: [
     ["Brustübungen: Unter „Darauf achten“ steht jetzt bei allen Brustübungen, dass die Schulterblätter leicht mitwandern sollten, statt starr zusammengepresst zu bleiben. Die Anleitungen sind entsprechend angepasst."],
   ] },
@@ -8683,17 +8805,19 @@ function startDay(id, readiness = { sleptWell: true, stress: false }) {
   const tl = data.timeLimit;
   if (tl && tl.min) {
     draft.timeLimit = tl.min;
+    // v487: Zeitlimit in Grundschätzung umrechnen (persönlicher Faktor aus den gemessenen Trainings), Anzeige wieder mit Faktor
+    const fac = durFactor(), lim = tl.min / fac;
     const fullCopy = JSON.parse(JSON.stringify(draft.entries));  // v245: für „Anpassen“ und „Ganzes Training“
-    if (tl.ss) ssForTime(tl.min);  // Supersätze (v210): erst Pausen sparen, dann Sätze kürzen
+    if (tl.ss) ssForTime(lim);  // Supersätze (v210): erst Pausen sparen, dann Sätze kürzen
     // v355 (User): Mobility fällt zuerst weg, sie bleibt nur, soweit sie neben dem ganzen Training noch in die Zeit passt
     if (draft.mob.length) {
-      const kept = mobFit(draft.mob, tl.min - entriesMinutes(draft.entries));
+      const kept = mobFit(draft.mob, lim - entriesMinutes(draft.entries));
       if (kept.length < draft.mob.length) Object.assign(draft, { mobFull: draft.mob.map(m => ({ ...m })), mob: kept, mobCut: true });
     }
-    draft.timeCut = trimToTime(draft.entries, tl.min - mobMinutes(draft.mob));
+    draft.timeCut = trimToTime(draft.entries, lim - mobMinutes(draft.mob));
     if (draft.timeCut) {  // Angaben mit Mobility, Zeitlimit wie eingestellt
       const mb = mobMinutes(draft.mobFull || draft.mob), ma = mobMinutes(draft.mob);
-      Object.assign(draft.timeCut, { limit: tl.min, before: draft.timeCut.before + mb, after: draft.timeCut.after + ma });
+      Object.assign(draft.timeCut, { limit: tl.min, before: (draft.timeCut.before + mb) * fac, after: (draft.timeCut.after + ma) * fac });
     }
     if (draft.timeCut) draft.timeFull = fullCopy;
     refreshPrefat();
@@ -9338,6 +9462,8 @@ function saveTraining() {
   if (sday && [...ssNow.values()].some(p => !draft.entries[p.i].ssToday)) sday.ssRuns = (sday.ssRuns || 0) + 1;
   const minutes = Math.round((Date.now() - Date.parse(draft.date)) / 60000);
   if (minutes > 0 && minutes < 600) session.duration = minutes;
+  // v487: Grundschätzung für das tatsächlich Gemachte (ohne persönlichen Faktor), Vergleichswert für durFactorInfo
+  try { const e = entriesMinutes(entries) + mobMinutes(draft.mob); if (e > 0) session.est = Math.round(e * 10) / 10; } catch (e) { }
   const fresh = withAwards(() => data.sessions.push(session));  // neue Erfolge als Mitteilung
   saveData();
   draft = null;
@@ -9497,6 +9623,92 @@ function importData(file) {
 const norm = s => String(s).toLowerCase()
   .replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
 
+/* v490 (User 2026-12-07): gemeinsame Rangfolge für alle Suchen, die passendsten Treffer zuerst.
+   Name genau 100 | Name beginnt mit dem Suchbegriff 80 | ein Wort im Namen beginnt damit 60 | irgendwo im Namen 45 |
+   alle Suchwörter im Namen 40 | (Gruppe/Körperpartie passt: 30, setzt die jeweilige Suche) | ein Wort in den weiteren Angaben
+   beginnt damit 20 | irgendwo darin 12 | alle Suchwörter darin 8 | 0 = kein Treffer.
+   Mehrzahl und Beugung: „schultern“ trifft „schulter“ (Suchwort bis 2 Buchstaben länger als ein Wort ab 3 Buchstaben). */
+const srchWords = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+// Wortanfang; Mehrzahl/Beugung („schultern“ → „schulter“); Wortstamm in Zusammensetzungen („hüfte“ → „Hüftöffner“);
+// ab 4 Buchstaben auch mitten im Wort („curl“ → „Bizepscurls“, „presse“ → „Beinpresse“)
+const srchStem = w => w.length >= 5 ? w.replace(/(en|e|n|s)$/, '') : w;
+const srchWordHit = (ws, w) => ws.some(x => x.startsWith(w) || (w.length > 3 && x.length >= 3 && w.startsWith(x) && w.length - x.length <= 2)
+  || (w.length >= 5 && srchStem(w).length >= 4 && x.startsWith(srchStem(w))) || (w.length >= 4 && x.includes(w)));
+function srchScore(q, name, more = '') {
+  const qn = norm(q).trim().replace(/\s+/g, ' ');
+  if (!qn) return 0;
+  const qw = srchWords(qn), n = norm(name || ''), nw = srchWords(name || '');
+  if (n === qn) return 100;
+  if (n.startsWith(qn)) return 80;
+  if (qw.length === 1 && srchWordHit(nw, qw[0])) return 60;
+  if (n.includes(qn)) return 45;
+  if (qw.length > 1 && qw.every(w => srchWordHit(nw, w) || (w.length >= 3 && n.includes(w)))) return 40;
+  if (!more) return 0;
+  const m = norm(more), mw = srchWords(more);
+  if (qw.length === 1 && srchWordHit(mw, qw[0])) return 20;
+  if (m.includes(qn)) return 12;
+  const all = [...nw, ...mw], at = n + ' ' + m;
+  if (qw.every(w => srchWordHit(all, w) || (w.length >= 3 && at.includes(w)))) return 8;
+  return 0;
+}
+// Passt der Suchbegriff zu einer Gruppe / Körperpartie (Wortanfang, auch Mehrzahl)? Bezeichnung auch übersetzt.
+const srchGroupHit = (q, label) => !!label && srchScore(q, [label, LANG !== 'de' && typeof tr === 'function' ? tr(label) : ''].join(' ')) >= 60;
+// Elemente nach Punkten umsortieren (stabil über o = Stelle ohne Suche); vor anchor einfügen (null = ans Ende).
+// Nur DOM verschieben, nicht neu zeichnen: das Suchfeld behält den Fokus.
+function srchReorder(items, anchor = null) {
+  if (!items.length) return;
+  const box = items[0].el.parentNode;
+  items.slice().sort((a, b) => b.v - a.v || a.o - b.o).forEach(x => box.insertBefore(x.el, anchor));
+}
+
+/* v492 (User 2026-12-08): Synonyme für die Lebensmittelsuche (Vorrat, Ernährungstagebuch, Zutaten eigener Rezepte):
+   „Huhn“ findet „Hähnchen“, „Erdapfel“ die Kartoffel, „Topfen“ den Quark … Je Zeile eine Gruppe gleichbedeutender Wörter.
+   Treffer zum eingetippten Wort bleiben vorn, Synonym-Treffer kommen danach. Auch beim Tippen („karo“ → Karotte, Möhre)
+   und in zusammengesetzten Wörtern („Hühnerbrust“ → Hähnchenbrust, „Putenbrust“ → Truthahnbrust). */
+const SRCH_SYN = [
+  'hähnchen huhn hühnchen hühner hendl poulet broiler', 'pute puter truthahn', 'hackfleisch gehacktes faschiertes',
+  'kartoffel erdapfel erdäpfel grumbeere', 'tomate paradeiser', 'möhre karotte mohrrübe rübli', 'quark topfen', 'sahne rahm',
+  'brötchen semmel schrippe weckle wecken rundstück', 'blumenkohl karfiol', 'aubergine melanzani eggplant', 'zucchini zucchetti courgette',
+  'feldsalat rapunzel vogerlsalat nüsslisalat', 'johannisbeere ribisel', 'aprikose marille', 'pflaume zwetschge zwetschke',
+  'rotkohl rotkraut blaukraut', 'weißkohl weißkraut', 'grünkohl braunkohl', 'lauch porree', 'meerrettich kren', 'orange apfelsine',
+  'heidelbeere blaubeere', 'süßkartoffel batate', 'frikadelle bulette fleischpflanzerl fleischküchle', 'paniermehl semmelbrösel',
+  'puderzucker staubzucker', 'mais kukuruz', 'pfannkuchen eierkuchen palatschinken', 'joghurt jogurt yoghurt yogurt',
+  'proteinpulver eiweißpulver whey', 'hüttenkäse cottage', 'nudeln pasta teigwaren', 'koriander cilantro',
+  'kichererbse garbanzo chickpea', 'garnele shrimp prawn', 'schlagsahne schlagobers', 'erdnussbutter erdnussmus', 'rinderhack rindergehacktes',
+].map(g => g.split(' ').map(norm));
+// gleichbedeutende Wörter zu einem (normalisierten) Suchwort, auch für Mehrzahl („tomaten“) und Wortanfänge
+function srchSyn(w) {
+  const out = new Set();
+  const tryW = v => {
+    let hit = false;
+    for (const g of SRCH_SYN) {
+      let m = g.find(x => x === v), rest = '';
+      if (!m && v.length >= 4) m = g.find(x => x.startsWith(v) && x.length - v.length <= 3);  // beim Tippen
+      if (!m) { m = g.filter(x => x.length >= 4 && v.startsWith(x)).sort((a, b) => b.length - a.length)[0]; if (m) rest = v.slice(m.length); }  // zusammengesetzt
+      if (!m) continue;
+      hit = true;
+      const r2 = rest.replace(/^(en|n|s|e)(?=[a-z]{3})/, '');  // Fugenlaut: „Putenbrust“ → „Truthahnbrust“
+      const plural = /^(e|n|en|s|es)$/.test(rest);  // „tomaten“ → auch „paradeiser“
+      g.forEach(x => { if (x !== m) { out.add(x + rest); if (r2 !== rest) out.add(x + r2); if (plural) out.add(x); } });
+    }
+    return hit;
+  };
+  if (!tryW(w) && w.length >= 5) tryW(w.replace(/(en|n|s)$/, ''));  // Mehrzahl
+  out.delete(w);
+  return [...out];
+}
+// Ist das Wort (oder seine Einzahl) selbst ein Eintrag der Liste? Dann zählen Synonym-Treffer fast wie direkte.
+const srchSynWhole = w => SRCH_SYN.some(g => g.includes(w) || (w.length >= 5 && g.includes(w.replace(/(en|n|s)$/, ''))));
+// Suchbegriff mit je einem Wort durch ein Synonym ersetzt (für Suchen, die den ganzen Begriff vergleichen)
+let srchAltsMemo = ['', []];
+function srchAlts(q) {
+  if (srchAltsMemo[0] === q) return srchAltsMemo[1];
+  const ws = srchWords(q), res = [];
+  ws.forEach((w, i) => srchSyn(w).forEach(s => res.push([...ws.slice(0, i), s, ...ws.slice(i + 1)].join(' '))));
+  srchAltsMemo = [q, res.slice(0, 24)];
+  return srchAltsMemo[1];
+}
+
 function ownExerciseNames() {
   const names = data.days.flatMap(d => d.exercises.map(e => e.name));
   for (const s of data.sessions) for (const e of s.entries) names.push(e.name);
@@ -9506,7 +9718,6 @@ function ownExerciseNames() {
 function suggestions(query, pool) {
   const q = norm(query).trim();
   if (!q) return [];
-  const qWords = q.split(/[^a-z0-9]+/).filter(Boolean);
   const own = new Set(ownExerciseNames().map(nameKey));
 
   const seen = new Set();
@@ -9517,13 +9728,11 @@ function suggestions(query, pool) {
     seen.add(k);
     const n = norm(name);
     if (n === q) continue;
-    const words = norm(typeof exSearchText === 'function' ? exSearchText(name) : name).split(/[^a-z0-9]+/);
-    // Jedes eingetippte Wort muss ein Wortanfang sein (ab 3 Buchstaben auch Wortteil)
-    const full = words.join(' ');
-    const match = qWords.every(qw => words.some(w => w.startsWith(qw)) || (qw.length >= 3 && full.includes(qw)));
-    if (match) hits.push({ name, own: own.has(k), start: n.startsWith(q) });
+    // v490: passendste zuerst (srchScore), bei Gleichstand eigene/benutzte Übungen, dann kürzere Namen
+    const v = exSearchScore(query, name);
+    if (v > 0) hits.push({ name, own: own.has(k), v });
   }
-  hits.sort((a, b) => (b.own - a.own) || (b.start - a.start) || a.name.localeCompare(b.name, 'de'));
+  hits.sort((a, b) => (b.v - a.v) || (b.own - a.own) || a.name.length - b.name.length || a.name.localeCompare(b.name, 'de'));
   return hits.slice(0, 12);
 }
 
@@ -9717,7 +9926,7 @@ const actions = {
     const c = draft.timeCut, full = draft.timeFull;
     if (c) {
       const now = full.map(f => ({ f, en: tcFind(f) }));
-      Object.assign(c, { after: tcMinutes(draft.entries.map(en => ({ en, n: en.sets.length }))),
+      Object.assign(c, { after: tcMinutes(draft.entries.map(en => ({ en, n: en.sets.length }))) * durFactor(),
         dropped: now.filter(x => !x.en).map(x => x.f.name),
         cut: now.filter(x => x.en && x.en.sets.length < x.f.sets.length).map(x => ({ name: x.f.name, from: x.f.sets.length, to: x.en.sets.length })) });
     }
@@ -10107,7 +10316,14 @@ const actions = {
     saveData();
     go('day', { id: day.id });
   },
-  'open-day': el => go('day', { id: el.dataset.id }),
+  'open-day': el => { dayOpen.clear(); if (typeof mobPlanOpen !== 'undefined') mobPlanOpen.clear(); go('day', { id: el.dataset.id }); },
+  'day-fold': el => {  // v488
+    const k = el.dataset.k;
+    if (dayOpen.has(k)) dayOpen.delete(k); else dayOpen.add(k);
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  },
   'day-done': () => {
     dayReorder = null;
     const missing = ownPlan() ? [] : findDay(current.params.id).exercises.filter(e => e.name.trim() && e.max10 == null && !isBodyweight(e));

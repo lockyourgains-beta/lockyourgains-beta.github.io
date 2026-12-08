@@ -1068,7 +1068,11 @@ function foodWordScore(t, w, base) {
 // Reihenfolge: eigene/gemerkte und Grundliste vor BLS; Favoriten und zuletzt Gegessenes nach oben;
 // im BLS frische vor tiefgefrorenen Varianten; dann kürzere Namen zuerst
 function foodSearch(q) {
-  const words = norm(q).split(/\s+/).filter(Boolean).map(foodStems);
+  // v492: je Wort die direkten Formen (d) und die Synonyme (s, „Huhn“ → Hähnchen); Synonym-Treffer etwas weiter hinten
+  const words = norm(q).split(/\s+/).filter(Boolean).map(w => {
+    const d = typeof SRCH_SYN !== 'undefined' && SRCH_SYN.some(g => g.includes(w)) ? [w] : foodStems(w), s = typeof srchSyn === 'function' ? [...new Set(d.flatMap(srchSyn))].filter(x => !d.includes(x)) : [];
+    return { d, s, re: s.map(x => new RegExp('(^|[^a-z])' + reEsc(x) + '|' + reEsc(x) + '($|[^a-z])')), pen: typeof srchSynWhole === 'function' && srchSynWhole(w) ? 0.1 : 0.25 };  // Synonyme nur am Wortanfang oder -ende („Speisequark“), nicht mitten im Wort
+  });
   if (!words.length) return [];
   const full = norm(q).trim().replace(/\s+/g, ' ');
   const hits = [];
@@ -1079,10 +1083,12 @@ function foodSearch(q) {
     const ver = LANG + (typeof I18N_FULL !== 'undefined' ? I18N_FULL.size : 0);  // neu nach Sprachwechsel / Laden von food-en.js
     let t = cached ? FOOD_TEXT.get(f) : null;
     if (!t || t.ver !== ver) { t = foodText(f); t.ver = ver; if (cached) FOOD_TEXT.set(f, t); }
-    if (!words.every(v => v.some(w => t.text.includes(w)))) return;
+    if (!words.every(v => v.d.some(w => t.text.includes(w)) || v.re.some(r => r.test(t.text)))) return;
     const g = cached ? foodGet(f.key) : f;
     const bls = f.src === 'bls';
-    const ws = Math.min(...words[0].filter(w => t.text.includes(w)).map(w => foodWordScore(t, w, !bls)));
+    const dm = words[0].d.filter(w => t.text.includes(w)), sm = words[0].s.filter((w, i) => words[0].re[i].test(t.text));
+    const ws = dm.length ? Math.min(...dm.map(w => foodWordScore(t, w, !bls)), ...sm.map(w => words[0].pen + foodWordScore(t, w, !bls)))
+      : words[0].pen + Math.min(...words[0].s.filter((w, i) => words[0].re[i].test(t.text)).map(w => foodWordScore(t, w, !bls)));
     const score = (t.name === full ? -0.3 : 0) + ws - (g.last ? 0.5 : 0) - (g.fav ? 0.5 : 0) - (use.has(g.key) ? 0.4 : 0)
       + (bls ? 0.6 + (/tiefgefroren|\bfrozen\b/.test(t.name) ? 0.3 : 0) : 0);
     hits.push([score, g]);

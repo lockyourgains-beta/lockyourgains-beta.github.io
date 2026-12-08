@@ -1039,12 +1039,15 @@ function histExListHtml() {
   const list = [...map.values()];
   if (!list.length) return '<p class="hint">Sobald du Trainings gespeichert hast, findest du hier jede Übung mit Diagramm und allen Sätzen.</p>';
   const q = norm(histExQ.trim());
+  // v490: mit Suche die passendsten zuerst, sonst zuletzt trainierte zuerst (o)
+  list.forEach((x, o) => { x.o = o; x.v = q ? exSearchScore(histExQ, x.name) : 0; });
+  if (q) list.sort((a, b) => b.v - a.v || a.o - b.o);
   return `<input class="inp hist-ex-q" type="search" data-field="hist-ex-q" autocomplete="off" autocorrect="off" spellcheck="false"
       placeholder="Übung suchen …" value="${esc(histExQ)}">
     <p class="lbl chips-title">${list.length} Übung${list.length === 1 ? '' : 'en'} | zuletzt trainierte zuerst</p>
-    <div id="hist-ex-list">${list.map(x => `<button class="btn nav" data-action="chart-pick" data-name="${esc(x.name)}" data-q="${esc(norm(x.name))}"
-      ${q && !norm(x.name).includes(q) ? 'hidden' : ''}>${esc(x.name)}<small>${x.count}× trainiert | zuletzt ${fmtDate(x.last)}</small></button>`).join('')}</div>
-    <p class="hint" id="hist-ex-none" ${q && !list.some(x => norm(x.name).includes(q)) ? '' : 'hidden'}>Keine Übung gefunden.</p>`;
+    <div id="hist-ex-list">${list.map(x => `<button class="btn nav" data-action="chart-pick" data-name="${esc(x.name)}" data-q="${esc(norm(x.name))}" data-o="${x.o}"
+      ${q && !x.v ? 'hidden' : ''}>${esc(x.name)}<small>${x.count}× trainiert | zuletzt ${fmtDate(x.last)}</small></button>`).join('')}</div>
+    <p class="hint" id="hist-ex-none" ${q && !list.some(x => x.v) ? '' : 'hidden'}>Keine Übung gefunden.</p>`;
 }
 // Seite einer Übung: Schalter (Experte), Zeitraum, Diagramm, Kennzahlen – gezeichnet von drawChart (views.exercise.after)
 // Schalter „Deload einbeziehen“ (Übungen und Tonnage, gemeinsam; gemerkt in profile.chartDeload)
@@ -1368,7 +1371,12 @@ fields['hist-ex-q'] = el => {
   histExQ = el.value;
   const q = norm(el.value.trim());
   let n = 0;
-  document.querySelectorAll('#hist-ex-list [data-q]').forEach(b => { const on = !q || b.dataset.q.includes(q); b.hidden = !on; if (on) n++; });
+  const items = [...document.querySelectorAll('#hist-ex-list [data-q]')].map(b => {
+    const v = q ? exSearchScore(el.value, b.dataset.name) : 0, on = !q || v > 0;
+    b.hidden = !on; if (on) n++;
+    return { el: b, v, o: +b.dataset.o };
+  });
+  srchReorder(items);  // v490: passendste zuerst
   const none = document.getElementById('hist-ex-none');
   if (none) none.hidden = n > 0;
 };
