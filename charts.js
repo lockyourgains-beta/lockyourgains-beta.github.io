@@ -1497,33 +1497,47 @@ function cycleReview(cs) {
   const ses = data.sessions.filter(s => s.cycleStart === cs && !s.deload).sort((a, b) => (a.date < b.date ? -1 : 1));
   if (!ses.length) return null;
   const r = { cs, no: reviewCycleNo(cs), trainings: ses.length, weeks: 0, sets: 0, reps: 0, kg: 0, minutes: 0, pbs: 0,
-    pbEx: new Map(), weekSets: {}, gains: [] };
-  const first = new Map(), last = new Map();
+    pbEx: new Map(), weekSets: {}, gains: [],
+    // v499 (User 2026-12-13): ausführlicher – je Woche, je Muskelgruppe, alle Übungen, stärkstes Training, Zeitraum
+    wk: {}, groupSets: {}, best: null, from: String(ses[0].date).slice(0, 10), to: String(ses[ses.length - 1].date).slice(0, 10) };
+  const first = new Map(), last = new Map(), cnt = new Map();
+  const grp = name => groupOf((typeof planExercise === 'function' && planExercise(name)) || { name });
   for (const s of ses) {
     r.weeks = Math.max(r.weeks, s.week || 0);
     if (s.duration) r.minutes += s.duration;
+    const w = r.wk[s.week || 1] = r.wk[s.week || 1] || { tr: 0, sets: 0, min: 0, minN: 0 };
+    w.tr++; if (s.duration) { w.min += s.duration; w.minN++; }
+    let sPbs = 0, sKg = 0;
     s.entries.forEach((e, ei) => {
       const done = e.sets.filter(x => x.reps > 0 && !x.outlier);
-      r.sets += done.length;
+      r.sets += done.length; w.sets += done.length;
       r.weekSets[s.week] = (r.weekSets[s.week] || 0) + done.length;
-      for (const x of done) { r.reps += x.reps; if (x.weight > 0) r.kg += x.weight * x.reps; }
+      const g = grp(e.name);
+      if (g && done.length) r.groupSets[g] = (r.groupSets[g] || 0) + done.length;
+      for (const x of done) { r.reps += x.reps; if (x.weight > 0) { r.kg += x.weight * x.reps; sKg += x.weight * x.reps; } }
       // Bestleistung je Übung und Training höchstens einmal (sonst zählt jeder Satz mit Stern einzeln)
       if (pbFlags(e.sets, pbBest(e.name, s.date, s.id), e.target && e.target.band).some(Boolean)) {
-        r.pbs++; r.pbEx.set(e.name, (r.pbEx.get(e.name) || 0) + 1);
+        r.pbs++; sPbs++; r.pbEx.set(e.name, (r.pbEx.get(e.name) || 0) + 1);
       }
       const fat = sessionFat(s, ei);
       const exact = done.filter(x => !x.open);  // „locker“ ist nach oben offen – nur wenn es nichts anderes gibt
-      const vals = (exact.length ? exact : done).map(x => reviewSetFresh(x, fat)).filter(v => v != null);
-      if (!vals.length) return;
-      const k = nameKey(e.name) + '|' + variantOf(done[0]), v = Math.max(...vals);
-      if (!first.has(k)) first.set(k, { name: e.name, v, date: s.date });
-      last.set(k, { name: e.name, v, date: s.date });
+      const cand = (exact.length ? exact : done).map(x => ({ x, v: reviewSetFresh(x, fat) })).filter(o => o.v != null);
+      if (!cand.length) return;
+      const top = cand.reduce((a, b) => (b.v > a.v ? b : a));
+      const k = nameKey(e.name) + '|' + variantOf(done[0]), v = top.v;
+      if (!first.has(k)) first.set(k, { name: e.name, v, date: s.date, x: top.x, g });
+      last.set(k, { name: e.name, v, date: s.date, x: top.x, g });
+      cnt.set(k, (cnt.get(k) || 0) + 1);
     });
+    if (sPbs && (!r.best || sPbs > r.best.pbs || (sPbs === r.best.pbs && sKg > r.best.kg))) r.best = { s, pbs: sPbs, kg: sKg };
   }
   for (const [k, f] of first) {
     const l = last.get(k);
-    if (l && l.date > f.date) r.gains.push({ name: f.name, pct: (l.v / f.v - 1) * 100 });
+    if (l && l.date > f.date) r.gains.push({ name: f.name, pct: (l.v / f.v - 1) * 100, f, l, n: cnt.get(k), g: f.g });
   }
+  // Kraft je Muskelgruppe: Durchschnitt der Übungen dieser Gruppe
+  r.groupGain = {};
+  for (const x of r.gains) if (x.g) (r.groupGain[x.g] = r.groupGain[x.g] || []).push(x.pct);
   r.gains.sort((a, b) => b.pct - a.pct);
   r.avgGain = r.gains.length ? r.gains.reduce((a, g) => a + g.pct, 0) / r.gains.length : null;
   const wk = Object.keys(r.weekSets).map(Number).sort((a, b) => a - b);
@@ -1536,8 +1550,103 @@ function cycleReview(cs) {
     const pw = Math.max(1, ...ps.map(s => s.week || 1));
     const pkg = ps.reduce((a, s) => a + s.entries.reduce((b, e) => b + e.sets.reduce((c, x) => c + (x.weight > 0 && x.reps > 0 ? x.weight * x.reps : 0), 0), 0), 0);
     if (pkg > 0 && r.kg > 0) r.vsPrev = (r.kg / Math.max(1, r.weeks)) / (pkg / pw) * 100 - 100;
+    r.prev = prev;
   }
   return r;
+}
+
+/* v499 (User 2026-12-13): ausführlicherer Rückblick. Zusätzliche Abschnitte: Woche für Woche, Muskelgruppen, alle Übungen
+   (eingeklappt, mit bestem Satz am Anfang und am Ende), Vergleich mit dem Zyklus davor als Tabelle, Körper und Ernährung
+   im Zeitraum des Zyklus, Zwicken im Training, Cardio/Yoga/Mobility und das Gefühl am Ende („Wie hat sich der Zyklus angefühlt?“).
+   Abschnitte ohne Daten entfallen. */
+const reviewInRange = (list, r) => (list || []).filter(x => x && x.date && String(x.date).slice(0, 10) >= r.cs && String(x.date).slice(0, 10) <= r.to);
+const reviewKg = v => `${fmtNum(Math.round(v * 2) / 2)} kg`;
+const reviewSetTxt = x => x.weight > 0 ? `${fmtNum(x.weight)} kg × ${x.reps}` : `${x.reps} Wdh.`;
+function reviewFeel(cs) {
+  for (const p of data.plans || []) {
+    const f = (p.feelLog || []).find(e => e.cs === cs);
+    if (f) return f.m === 'hard' ? 'zu schwer' : f.m === 'easy' ? 'zu leicht' : 'passt so';
+  }
+  return null;
+}
+function reviewMoreHtml(r) {
+  const simple = !feat('tr-rir-input');
+  let h = '';
+  // Woche für Woche
+  const wks = Object.keys(r.wk).map(Number).sort((a, b) => a - b);
+  if (wks.length) {
+    h += `<div class="card"><h2>📅 Woche für Woche</h2><table class="review-tab"><thead><tr><th>Woche</th><th>Trainings</th><th>Sätze</th><th>Ø Dauer</th></tr></thead><tbody>
+      ${wks.map(w => { const x = r.wk[w]; return `<tr><td>${esc(weekLabel(w))}</td><td>${x.tr}</td><td>${x.sets}</td><td>${x.minN ? Math.round(x.min / x.minN) + ' min' : '–'}</td></tr>`; }).join('')}
+      </tbody></table>
+      ${r.setsFirst && r.setsLast && r.setsLast > r.setsFirst ? `<p class="hint">Von der ersten bis zur letzten Woche sind deine Sätze von ${r.setsFirst} auf ${r.setsLast} gestiegen. Dein Trainingsreiz ist gewachsen.</p>` : ''}</div>`;
+  }
+  // Muskelgruppen
+  const gs = Object.entries(r.groupSets).filter(([g]) => MUSCLES[g]).sort((a, b) => b[1] - a[1]);
+  if (gs.length > 1) {
+    const avg = g => { const l = r.groupGain[g]; return l && l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
+    h += `<div class="card"><h2>💪 Muskelgruppen</h2><table class="review-tab"><thead><tr><th>Muskelgruppe</th><th>Sätze</th><th>Kraft</th></tr></thead><tbody>
+      ${gs.map(([g, n]) => { const a = avg(g); return `<tr><td>${esc(MUSCLES[g])}</td><td>${n}</td><td class="${a != null && a >= 1 ? 'up' : ''}">${a != null ? reviewPct(a) : '–'}</td></tr>`; }).join('')}
+      </tbody></table><p class="hint">Sätze im ganzen Zyklus. Kraft: Durchschnitt der Übungen dieser Muskelgruppe vom ersten bis zum letzten Training.</p></div>`;
+  }
+  // Alle Übungen
+  if (r.gains.length) {
+    const all = r.gains.slice().sort((a, b) => b.pct - a.pct);
+    h += `<details class="card review-all"><summary><b>📋 Alle Übungen (${all.length})</b></summary>
+      <ul class="review-list">${all.map(x => `<li><span>${esc(x.name)}<small><span>${reviewSetTxt(x.f.x)} → ${reviewSetTxt(x.l.x)}</span>${x.f.x.weight > 0
+        ? `<span>${simple ? 'Kraft' : 'Max. bei 10 Wdh.'}: ${reviewKg(x.f.v)} → ${reviewKg(x.l.v)}</span>` : ''}</small></span><b class="${x.pct >= 1 ? 'up' : x.pct <= -1 ? 'down' : ''}">${reviewPct(x.pct)}</b></li>`).join('')}</ul>
+      <p class="hint">Bester Satz im ersten und im letzten Training der Übung in diesem Zyklus${simple ? '' : ', umgerechnet auf frisch mit dem Tank'}.</p></details>`;
+  }
+  // Vergleich mit dem Zyklus davor
+  const p = r.prev ? cycleReview(r.prev) : null;
+  if (p && p.trainings >= 2) {
+    const row = (lbl, a, b) => `<tr><td>${lbl}</td><td>${a}</td><td>${b}</td></tr>`;
+    const perW = (v, x) => fmtNum(round1(v / Math.max(1, x.weeks)));
+    h += `<div class="card"><h2>🔍 Im Vergleich zum Zyklus davor</h2><table class="review-tab"><thead><tr><th></th><th>Zyklus ${p.no}</th><th>Zyklus ${r.no}</th></tr></thead><tbody>
+      ${row('Trainings', p.trainings, r.trainings)}
+      ${row('Sätze pro Woche', perW(p.sets, p), perW(r.sets, r))}
+      ${row('Bestleistungen', p.pbs, r.pbs)}
+      ${row('Kraft im Schnitt', p.avgGain != null ? reviewPct(p.avgGain) : '–', r.avgGain != null ? reviewPct(r.avgGain) : '–')}
+      ${p.kg > 0 && r.kg > 0 ? row('Bewegt pro Woche', `${fmtNum(round1(p.kg / 1000 / Math.max(1, p.weeks)))} t`, `${fmtNum(round1(r.kg / 1000 / Math.max(1, r.weeks)))} t`) : ''}
+      </tbody></table></div>`;
+  }
+  // Körper und Ernährung im Zeitraum des Zyklus
+  const body = [];
+  const bw = reviewInRange(data.bodyweight, r).filter(x => x.kg > 0).sort((a, b) => a.date.localeCompare(b.date));
+  if (bw.length >= 2 && bw[bw.length - 1].date > bw[0].date) {
+    const d = bw[bw.length - 1].kg - bw[0].kg;
+    body.push(`<li><span>Körpergewicht</span><b>${fmtNum(bw[0].kg)} → ${fmtNum(bw[bw.length - 1].kg)} kg (${d >= 0 ? '+' : '−'}${fmtNum(round1(Math.abs(d)))} kg)</b></li>`);
+  }
+  if (typeof foodTotals === 'function') {
+    const days = [...new Set(reviewInRange(data.foodLog, r).map(e => String(e.date).slice(0, 10)))];
+    if (days.length >= 3) {
+      const t = days.map(d => foodTotals(data.foodLog.filter(e => String(e.date).slice(0, 10) === d)));
+      const av = k => Math.round(t.reduce((a, x) => a + x[k], 0) / t.length);
+      body.push(`<li><span>Ernährung eingetragen</span><b>${days.length} Tage</b></li>`,
+        `<li><span>Ø Kalorien pro Tag</span><b>${deNum(av('kcal'))} kcal</b></li>`, `<li><span>Ø Eiweiß pro Tag</span><b>${av('p')} g</b></li>`);
+    }
+  }
+  if (body.length) h += `<div class="card"><h2>⚖️ Körper und Ernährung</h2><ul class="review-list">${body.join('')}</ul>
+    <p class="hint"><span>Zeitraum vom Beginn des Zyklus bis zum letzten Training:</span> <span>${fmtDate(r.cs + 'T12:00:00')}</span> <span>bis</span> <span>${fmtDate(r.to + 'T12:00:00')}</span></p></div>`;
+  // Zwicken im Training
+  const pains = reviewInRange(data.painLog, r);
+  if (pains.length) {
+    const by = new Map();
+    for (const z of pains) { const k = typeof areaName === 'function' ? areaName(z.area) : z.area; const o = by.get(k) || { n: 0, max: 0 }; o.n++; o.max = Math.max(o.max, z.pain || 0); by.set(k, o); }
+    h += `<div class="card"><h2>🩹 Zwicken im Training</h2><ul class="review-list">${[...by].sort((a, b) => b[1].n - a[1].n).map(([k, o]) =>
+      `<li><span>${esc(k)}</span><b>${o.n}× | stärkster Wert ${o.max}</b></li>`).join('')}</ul>
+      <p class="hint">Hält etwas an, sprich es am besten mit deinem Arzt oder Physiotherapeuten durch.</p></div>`;
+  } else if ((data.painLog || []).length) {
+    h += `<div class="card"><h2>🩹 Zwicken im Training</h2><p class="hint">In diesem Zyklus hast du kein Zwicken eingetragen.</p></div>`;
+  }
+  // Neben dem Krafttraining
+  const side = [];
+  const sum = l => l.reduce((a, x) => a + (x.min || 0), 0);
+  const ca = reviewInRange(data.cardio, r), yo = reviewInRange(data.yoga, r), mo = reviewInRange(data.mobility, r);
+  if (ca.length) side.push(`<li><span>🏃 Cardio</span><b>${ca.length}× | ${sum(ca)} min</b></li>`);
+  if (yo.length) side.push(`<li><span>🧘 Yoga</span><b>${yo.length}× | ${sum(yo)} min</b></li>`);
+  if (mo.length) side.push(`<li><span>🤸 Mobility</span><b>${mo.length}× | ${sum(mo)} min</b></li>`);
+  if (side.length) h += `<div class="card"><h2>➕ Neben dem Krafttraining</h2><ul class="review-list">${side.join('')}</ul></div>`;
+  return h;
 }
 
 const reviewPct = p => `${p >= 0 ? '+' : '−'}${fmtNum(round1(Math.abs(p)))} %`;
@@ -1592,7 +1701,8 @@ function renderCycleReview({ cs, after, won }) {
   let h = `<div class="card review-head"><p class="review-kicker">🏁 Zyklus ${r.no}${after ? ' geschafft' : ''}</p>
       <h2>Stark gemacht</h2>
       <p class="hint">${r.weeks} Woche${r.weeks === 1 ? '' : 'n'} Aufbau, ${r.trainings} Trainings${r.minutes ? ` und ${hours} Training` : ''}.
-        Das hast du in diesem Zyklus geschafft:</p></div>
+        Das hast du in diesem Zyklus geschafft:</p>
+      ${reviewFeel(cs) ? `<p class="hint review-feel">Dein Gefühl am Ende des Zyklus: <span>${reviewFeel(cs)}</span></p>` : ''}</div>
     <div class="review-tiles">
       ${tile('⭐', r.pbs, r.pbs === 1 ? 'Bestleistung' : 'Bestleistungen')}
       ${r.avgGain != null ? tile('📈', reviewPct(r.avgGain), 'stärker im Schnitt') : ''}
@@ -1610,14 +1720,10 @@ function renderCycleReview({ cs, after, won }) {
     const pb = [...r.pbEx].sort((a, b) => b[1] - a[1]).slice(0, 5);
     h += `<div class="card"><h2>⭐ Bestleistungen</h2><ul class="review-list">${pb.map(([n, c]) =>
       `<li><span>${esc(n)}</span><b>${c}× ★</b></li>`).join('')}</ul>
-      <p class="hint">Wie oft du bei der Übung eine neue Bestleistung geschafft hast, je Training einmal gezählt.</p></div>`;
+      <p class="hint">Wie oft du bei der Übung eine neue Bestleistung geschafft hast, je Training einmal gezählt.</p>
+      ${r.best ? `<p class="review-best"><span>🏆 Stärkstes Training:</span> <span>${esc(r.best.s.dayName || '')}</span><small><span>${fmtDate(String(r.best.s.date).slice(0, 10) + 'T12:00:00')}</span> | <span>${r.best.pbs === 1 ? '1 Bestleistung' : r.best.pbs + ' Bestleistungen'}</span></small></p>` : ''}</div>`;
   }
-  const more = [];
-  if (r.setsFirst && r.setsLast && r.setsLast > r.setsFirst) more.push(`Sätze pro Woche: <b>${r.setsFirst} → ${r.setsLast}</b>. Dein Trainingsreiz ist gewachsen.`);
-  if (r.vsPrev != null && Math.abs(r.vsPrev) >= 1) {
-    more.push(`Pro Woche hast du <b>${fmtNum(round1(Math.abs(r.vsPrev)))} % ${r.vsPrev > 0 ? 'mehr' : 'weniger'}</b> Gewicht bewegt als im Zyklus davor.`);
-  }
-  if (more.length) h += `<div class="card"><h2>🔍 Im Vergleich</h2>${more.map(t => `<p>${t}</p>`).join('')}</div>`;
+  h += reviewMoreHtml(r);  // v499: Woche für Woche, Muskelgruppen, alle Übungen, Vergleich, Körper, Zwicken, Cardio
   if (typeof photoReviewCard === 'function') h += photoReviewCard();  // nur wenn Fotos „eingerichtet“ sind (v213)
   const ci = hasActivePlan() ? cycleInfo() : null;
   if (ci && ci.deload && ci.cycleStart === cs && !data.sessions.some(s => s.cycleStart === cs && s.deload && !s.light)) {

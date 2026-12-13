@@ -2064,6 +2064,12 @@ nav button.active { font-weight: 700; }
 .food-savedmeal { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .food-savedmeal .btn.food-hit { flex: 1; margin: 0; padding-right: 12px; }
 .food-savedmeal .icon-btn { min-width: 40px; height: 44px; margin: 0; padding: 0; font-size: 16px; }
+/* v494: ＋ trägt sofort mit der Menge vom letzten Mal ein, die Menge steht klein darunter */
+.food-known .icon-btn.food-plus { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 56px; height: auto;
+  background: none; box-shadow: none; padding: 0; }
+.food-plus .fp-plus { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--accent);
+  color: #fff; font-size: 24px; font-weight: 600; }
+.food-plus small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 
 /* Zykluskalender (menstrual.js) */
 .mc-card p { margin: 0 0 8px; }
@@ -2471,6 +2477,18 @@ body.touring { overflow: hidden; }
 .review-list li:last-child { border-bottom: 0; }
 .review-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .review-list b.up { color: var(--success); }
+/* v499: ausführlicher Zyklus-Rückblick */
+.review-list li > span small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.3; }
+.review-list b.down { color: var(--muted); }
+table.review-tab { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 15px; font-variant-numeric: tabular-nums; }
+table.review-tab th { text-align: right; color: var(--muted); font-size: 13px; font-weight: 600; padding: 4px 6px; }
+table.review-tab td { text-align: right; padding: 7px 6px; border-top: 1px solid var(--line, rgba(127,127,127,.18)); }
+table.review-tab th:first-child, table.review-tab td:first-child { text-align: left; padding-left: 0; }
+table.review-tab td.up { color: var(--success); }
+.review-all > summary { cursor: pointer; }
+.review-best { margin: 8px 0 0; }
+.review-best small { display: block; color: var(--muted); font-size: 13px; }
+.review-list li > span small > span { display: block; }
 .review-hist > summary { cursor: pointer; }
 
 .about-copy { text-align: center; margin: 14px 0 4px; }
@@ -5175,6 +5193,17 @@ svg[data-scrub] { touch-action: pan-y; user-select: none; -webkit-user-select: n
 /* v424: Scanner – Rahmen wird grün, sobald eine Nummer einmal erkannt ist */
 .scan-frame.hit { border-color: #34c759; }
 .scan-msg { top: auto; bottom: calc(66% + 12px); padding: 0 18px; font-size: 16.5px; line-height: 1.3; }
+/* v498 (User 2026-12-13): Handy beim Scannen gedreht (iPhone lässt sich nicht sperren): Knöpfe rechts als Spalte,
+   der Rahmen nutzt fast die ganze Bildhöhe statt eines schmalen Streifens */
+@media (orientation: landscape) and (max-height: 600px) {
+  .scan { flex-direction: row; }
+  .scan video { height: 100%; }
+  .scan-btns { flex-direction: column; justify-content: center; width: 190px; flex: none;
+    padding: 12px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 12px; }
+  .scan-btns .btn { flex: none; }
+  .scan-frame { top: 24%; height: 58%; left: calc(6% + env(safe-area-inset-left)); right: calc(190px + 6%); }
+  .scan-msg { top: 4%; bottom: auto; left: env(safe-area-inset-left); right: 190px; font-size: 15px; }
+}
 
 /* v425: Vergleich im Training einklappbar, Supersatz-Kopf mit „beide“ */
 /* v447 (User 2026-12-02): Knopf statt <details>, Tabelle kräftiger und mit eigenem Hintergrund */

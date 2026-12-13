@@ -218,7 +218,7 @@ const EXERCISE_LIST = [
   ['Goblet Squats', N, 'quadrizeps'],
   ['Hackenschmidt-Kniebeugen (Hack Squat)', G, 'quadrizeps'],  // v404 (User 2026-11-26): Grundübung
   ['Hackenschmidt rückwärts (Reverse Hack)', G, 'quadrizeps'],
-  ['Pendulum Squat', N, 'quadrizeps'],
+  ['Pendulum Squat', G, 'quadrizeps'],  // v497 (User 2026-12-13): Grundübung wie Hack Squat
   ['Belt Squat', N, 'quadrizeps'],
   ['Beinpresse', N, 'quadrizeps'],
   ['Beinpresse 45°', N, 'quadrizeps'],

@@ -170,6 +170,15 @@ function upgradeData(d) {
   if (!Array.isArray(d.painLog)) d.painLog = [];        // „Zwickt“ im Training (v209): [{ id, date, ex, area, pain, side? }]
   if (!d.hintsDismissed) d.hintsDismissed = {};         // Übung -> Zyklus, in dem der Stillstand-Hinweis weggeklickt wurde
   if (!d.cycleShift) d.cycleShift = {};
+  // v496 (User 2026-12-13): Hackenschmidt-Kniebeugen (auch rückwärts) sind Grundübungen. Alte Einstellungen „normal“ (z. B. aus einem
+  // umbenannten Plan-Platz oder der Bibliothek) einmalig zurücksetzen, damit die Liste (Grundübung) gilt.
+  // v497: Pendulum Squat ebenso (eigene Marke, damit es auch nach v496 noch einmal läuft)
+  if (!d.hackKindFix2) {
+    const isHack = x => /^(hackenschmidt(-kniebeugen| rückwärts)|pendulum squat)/.test(String(x || '').trim().toLowerCase());
+    for (const p of d.plans || []) for (const day of p.days || []) for (const ex of day.exercises || []) if (ex && isHack(ex.name) && ex.kind && ex.kind !== 'compound') ex.kind = null;
+    if (d.exKinds) for (const k of Object.keys(d.exKinds)) if (isHack(k) && d.exKinds[k] !== 'compound') delete d.exKinds[k];
+    d.hackKindFix2 = 1;
+  }
   // Umbenannte Übungen: Pläne und Trainings ziehen mit, damit Verlauf und Vergleich weiter passen
   // (läuft schon beim Laden ganz oben – daher hier keine Hilfsfunktionen von weiter unten)
   // v485 (User 2026-12-07): „Reverse Flys Kabelzug“ ist dieselbe Übung wie „Reverse Butterfly Kabelzug“ und entfällt
@@ -761,7 +770,22 @@ window.alert = msg => { uiDialog({ msg }); };
 // Bestätigen: Knopf-Beschriftung aus dem Text („… löschen?“ → „Löschen“)
 // v350 (User): Alles, was etwas beendet, löscht, verwirft, entfernt oder überschreibt, ist eine Ja/Nein-Frage,
 // und „Ja“ lässt sich erst nach CONFIRM_WAIT Sekunden antippen
-const CONFIRM_WAIT = 3;
+// v493 (User 2026-12-13): 2 statt 3 Sekunden und nur noch bei weitreichenden Fragen (CONFIRM_BIG: Training/Plan/Zyklus
+// beenden oder verwerfen, ganze Verläufe, Sicherung, Ernährungs- und Phasenplan, Fotos/Videos, Abbruch einer Plan-Erstellung).
+// Einzelnes entfernen (ein Lebensmittel, ein Satz, eine Übung, ein Eintrag) bleibt Ja/Nein, aber ohne Sperre.
+const CONFIRM_WAIT = 2;
+const CONFIRM_BIG = [
+  /^Training verwerfen\?/, /Verwerfen und neu beginnen\?/, /^Dieses Training endgültig löschen\?/, /^Bearbeitung abbrechen\?/,
+  /^Plan „[^\n]*“ beenden\?/, /^Plan „[^\n]*“ mit \d+ Trainingstag(en)? löschen\?/, /^Wirklich löschen\?/, /^Zyklus jetzt beenden\?/,
+  /löschen\? Bereits gespeicherte Trainings bleiben im Verlauf/, /^Eigenen Trainingstag „[^\n]*“ dauerhaft löschen\?/,
+  /^Alle \d+ Trainings/, /^Wirklich ALLES löschen\?/, /^Letzte Nachfrage/, /^Sicherung[^\n]* laden\?/,
+  /^Die Vorschläge werden neu berechnet/, /^Ernährungsplan beenden\?/, /^Den bisherigen Ernährungsplan durch den neuen ersetzen\?/,
+  /^Phasenplan löschen\?/, /^Alle \d+ Lebensmittel vom /, /^Vorrat leeren\?/,
+  /^Diese Einheit verwerfen\?/, /^Diese Routine verwerfen\?/, /^Diesen Durchgang verwerfen\?/, /^Die laufende Mobility-Einheit verwerfen/,
+  /läuft noch\. Verwerfen und /, /^Dieses Foto löschen\?/, /^Video vom [^\n]* löschen\?/, /würde jetzt ersetzt/,
+  /^Plan-Erstellung abbrechen\?/, /^Weiter erstellen abbrechen\?/,
+];
+const confirmBig = msg => CONFIRM_BIG.some(r => r.test(String(msg).trim()));
 const DESTROY_VERB = /(?:^|[^\wäöüß])(löschen|entfernen|verwerfen|zurücksetzen|ersetzen|beenden|leeren|weglassen|unterbrechen|abbrechen|absagen)(?![\wäöüß])/i;
 const DESTROY_HINT = /nicht rückgängig|gehen? [^.]{0,40}verloren|werden [^.]{0,30}(ersetzt|überschrieben)|endgültig/i;
 function confirmOpts(msg) {
@@ -771,7 +795,7 @@ function confirmOpts(msg) {
   const check = /OK = /.test(String(msg));  // „Stimmt das? OK = so speichern …“: normale Rückfrage
   if (!check && (verb || DESTROY_HINT.test(String(msg)))) {
     const ok = verb ? `Ja, ${verb.toLowerCase()}` : 'Ja';
-    return { msg, confirm: true, danger, choices: [{ label: 'Nein', value: false }, { label: ok, value: true, primary: !danger, danger, wait: CONFIRM_WAIT }], cancel: 'Nein' };
+    return { msg, confirm: true, danger, choices: [{ label: 'Nein', value: false }, { label: ok, value: true, primary: !danger, danger, wait: confirmBig(msg) ? CONFIRM_WAIT : 0 }], cancel: 'Nein' };
   }
   return { msg, confirm: true, ok: verb ? dlgCap(verb.toLowerCase()) : 'Ja', danger };
 }
@@ -2353,7 +2377,10 @@ const SS_LEG_HEAVY = ['quadrizeps', 'beinbeuger', 'gesaess', 'ruecken_unten', 'a
 const ssOn = (plan = activePlan()) => feat('supersets') && !(plan && plan.own);
 // v412 (User 2026-11-30): Bein-Grundübungen koppelt die App nie von selbst (ssAutoPairs), auch wenn sie im Plan bei einer
 // anderen Muskelgruppe stehen. Von Hand darf man sie trotzdem als Supersatz planen.
-const ssLegHeavy = ex => kindOf(ex) === 'compound' && [groupOf(ex), groupOf({ name: ex.name })].some(g => SS_LEG_HEAVY.includes(g));
+// v496 (User 2026-12-13): Hackenschmidt-Kniebeugen (auch rückwärts) nie automatisch koppeln, egal welche Art eingestellt ist
+const SS_NEVER_AUTO = /^(hackenschmidt(-kniebeugen| ruckwarts)|pendulum squat)/;  // v497: auch Pendulum
+const ssLegHeavy = ex => SS_NEVER_AUTO.test(norm(String(ex.name || '').trim()))
+  || (kindOf(ex) === 'compound' && [groupOf(ex), groupOf({ name: ex.name })].some(g => SS_LEG_HEAVY.includes(g)));
 function ssExOk(ex) {
   const g = groupOf(ex);
   return !!g && !!MUSCLES[g] && g !== 'ganzkoerper' && g !== 'ausdauer';
@@ -7541,6 +7568,28 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 499, date: '2026-12-13', items: [
+    ["Zyklus-Rückblick ausführlicher: Woche für Woche mit Trainings, Sätzen und Dauer, alle Muskelgruppen mit Sätzen und Kraft, alle Übungen mit dem besten Satz am Anfang und am Ende, dein stärkstes Training, ein Vergleich mit dem Zyklus davor als Tabelle, Körpergewicht und Ernährung im Zeitraum des Zyklus, Zwicken im Training, Cardio, Yoga und Mobility sowie dein Gefühl am Ende des Zyklus."],
+    ["Muskel-Lexikon: Die Alltagsbeispiele bei den Funktionen sind wieder raus, z. B. beim Greifen in ein hohes Regal. Beispiele mit Trainingsübungen bleiben."],
+  ] },
+  { v: 498, date: '2026-12-13', items: [
+    ["Barcode-Scanner: Drehst du das Handy beim Scannen, bleibt der Rahmen jetzt groß. Die Knöpfe rutschen an den rechten Rand und der Rahmen nutzt fast die ganze Bildhöhe. Wo das Handy es erlaubt, bleibt der Scanner außerdem im Hochformat stehen."],
+  ] },
+  { v: 497, date: '2026-12-13', items: [
+    ["Pendulum Squat zählt jetzt auch als Grundübung für die Beine, mit den Wiederholungen und Pausen dafür. Wie beim Hack Squat plant die App mit ihm nie automatisch einen Supersatz."],
+  ] },
+  { v: 496, date: '2026-12-13', items: [
+    ["Hackenschmidt-Kniebeugen (auch rückwärts) zählen jetzt sicher als Grundübung für die Beine, auch wenn bei dir vorher noch „normale Übung“ eingestellt war. Die App plant mit ihnen nie automatisch einen Supersatz. Von Hand koppeln kannst du sie weiterhin."],
+  ] },
+  { v: 495, date: '2026-12-13', items: [
+    ["Ernährungstagebuch: Das ＋ gibt es jetzt auch in der Suche. Suchst du ein Lebensmittel, das du schon einmal eingetragen hast, kommt es mit dem ＋ sofort in der Menge vom letzten Mal in die Mahlzeit."],
+  ] },
+  { v: 494, date: '2026-12-13', items: [
+    ["Ernährungstagebuch: In der Liste deiner Favoriten und zuletzt gegessenen Lebensmittel steht jetzt rechts ein ＋. Damit kommt das Lebensmittel sofort in die gewählte Mahlzeit, genau in der Menge vom letzten Mal, die klein unter dem ＋ steht. Tippst du auf den Namen, kannst du die Menge wie bisher selbst einstellen."],
+  ] },
+  { v: 493, date: '2026-12-13', items: [
+    ["Sicherheitsfrage: Bei weitreichenden Fragen wie Training verwerfen, Plan beenden oder alle Daten löschen lässt sich „Ja“ jetzt schon nach 2 statt 3 Sekunden antippen. Wenn du nur etwas Einzelnes entfernst, z. B. ein Lebensmittel aus einer Mahlzeit, einen Satz oder eine Übung, geht „Ja“ sofort."],
+  ] },
   { v: 492, date: '2026-12-08', items: [
     ["Lebensmittelsuche: Sie kennt jetzt gleichbedeutende Wörter, z. B. findet „Huhn“ auch Hähnchen, „Erdapfel“ die Kartoffel, „Topfen“ den Quark oder „Semmel“ das Brötchen. Das gilt im Ernährungstagebuch, im Vorrat und bei den Zutaten eigener Rezepte. Treffer zum genau eingetippten Wort stehen weiter vorn."],
   ] },

@@ -1023,6 +1023,16 @@ function foodHit(f) {
       <span class="lib-txt">${f.fav ? '⭐ ' : ''}${f.supp ? '💊 ' : ''}${esc(f.name)}<small>${f.brand ? esc(f.brand) + ' | ' : ''}${f.supp ? 'Nahrungsergänzung'
         : `je 100 g: ${foodKcal(f.per[0])} kcal | ${foodMacroMini(f.per)}`}</small></span></button>`;
 }
+/* v494 (User 2026-12-13): Liste der schon eingetragenen Lebensmittel (Favoriten, zuletzt gegessen): ＋ statt Pfeil trägt das
+   Lebensmittel sofort mit der Menge vom letzten Mal in die gewählte Mahlzeit ein, ohne Mengen-Schritt. Der Name öffnet wie bisher
+   die Mengenauswahl. Ohne frühere Menge (z. B. Favorit, nie eingetragen) bleibt der Pfeil. v495: auch in den Suchtreffern. */
+const foodAmtLabel = (f, g) => f.supp ? `${fmtNum(g)} Stück` : amtTxt(g);
+function foodKnownHit(f) {
+  const g = foodLastG(f.key);
+  if (g == null) return foodHit(f);
+  return `<div class="food-savedmeal food-known">${foodHit(f).replace('btn nav food-hit', 'btn food-hit')}
+      <button class="icon-btn food-plus" data-action="food-quick" data-key="${esc(f.key)}" aria-label="Mit ${esc(foodAmtLabel(f, g))} hinzufügen"><span class="fp-plus" aria-hidden="true">＋</span><small>${esc(foodAmtLabel(f, g))}</small></button></div>`;
+}
 // v257 (User 2026-11-14): Schnellansicht in der Suche mit allen Makros, nicht nur Eiweiß
 function foodMacroMini(per) {
   const g = v => v == null || isNaN(v) ? '–' : foodNum(v) + ' g';
@@ -1144,9 +1154,9 @@ function foodResults() {
     const hereKeys = new Set(here.map(f => f.key));
     const recent = known.filter(f => !f.fav && !hereKeys.has(f.key)).sort((a, b) => b.last - a.last).slice(0, 25);
     if (here.length) {
-      return mealsHtml + (favs.length ? `<p class="food-sec">⭐ Favoriten</p>${favs.map(foodHit).join('')}` : '')
-        + `<p class="food-sec">🕘 Zuletzt bei ${esc(mealLabel(cur))}</p>${here.map(foodHit).join('')}`
-        + (recent.length ? `<p class="food-sec">🕘 Zuletzt bei anderen Mahlzeiten</p>${recent.map(foodHit).join('')}` : '');
+      return mealsHtml + (favs.length ? `<p class="food-sec">⭐ Favoriten</p>${favs.map(foodKnownHit).join('')}` : '')
+        + `<p class="food-sec">🕘 Zuletzt bei ${esc(mealLabel(cur))}</p>${here.map(foodKnownHit).join('')}`
+        + (recent.length ? `<p class="food-sec">🕘 Zuletzt bei anderen Mahlzeiten</p>${recent.map(foodKnownHit).join('')}` : '');
     }
     if (!favs.length && !recent.length) {
       return mealsHtml + `<p class="hint explain">Tipp den Namen ein, z. B. „Haferflocken“ oder „Skyr“. Die App sucht in über 7.000 Lebensmitteln
@@ -1154,11 +1164,12 @@ function foodResults() {
         (viele Markenprodukte). Oder scanne den Barcode auf der Verpackung.</p>
         <p class="hint nut-small">Quelle der Durchschnittswerte u. a.: Max Rubner-Institut, Bundeslebensmittelschlüssel (BLS) 4.0.</p>`;
     }
-    return mealsHtml + (favs.length ? `<p class="food-sec">⭐ Favoriten</p>${favs.map(foodHit).join('')}` : '')
-      + (recent.length ? `<p class="food-sec">🕘 Zuletzt gegessen</p>${recent.map(foodHit).join('')}` : '');
+    return mealsHtml + (favs.length ? `<p class="food-sec">⭐ Favoriten</p>${favs.map(foodKnownHit).join('')}` : '')
+      + (recent.length ? `<p class="food-sec">🕘 Zuletzt gegessen</p>${recent.map(foodKnownHit).join('')}` : '');
   }
   const hits = foodSearch(q);
-  let h = mealsHtml + (hits.length ? hits.map(foodHit).join('') : `<p class="hint">„${esc(q)}“ ist nicht in der Lebensmittelliste. Versuch es mit einem anderen Wort, z. B. nur „Brot“ statt „Dinkelvollkornbrot“.</p>`);
+  // v495 (User 2026-12-13): auch in den Suchtreffern ＋ bei Lebensmitteln, die schon einmal eingetragen wurden
+  let h = mealsHtml + (hits.length ? hits.map(foodKnownHit).join('') : `<p class="hint">„${esc(q)}“ ist nicht in der Lebensmittelliste. Versuch es mit einem anderen Wort, z. B. nur „Brot“ statt „Dinkelvollkornbrot“.</p>`);
   const on = foodOnline && foodOnline.q === q ? foodOnline : null;
   h += '<p class="food-sec">🌐 Open Food Facts (online)</p>';
   if (!on) {
@@ -1322,8 +1333,19 @@ const loadScript = src => loadedScripts[src] || (loadedScripts[src] = new Promis
   document.head.appendChild(s);
 }));
 
+// v498 (User 2026-12-13): beim Scannen nicht mitdrehen. Sperre auf Hochformat, wo der Browser es erlaubt (Android, installierte App);
+// iPhone/Safari kann das nicht, dafür hat der Scanner im Querformat eigene Maße (Knöpfe rechts, großer Rahmen, style.css).
+function scanOrientLock(on) {
+  try {
+    const o = screen.orientation;
+    if (!o) return;
+    if (on && o.lock) o.lock('portrait').catch(() => { /* nicht erlaubt: Querformat-Ansicht greift */ });
+    if (!on && o.unlock) o.unlock();
+  } catch (e) { /* egal */ }
+}
 function foodScanClose() {
   if (foodScan) { try { foodScan.stop(); } catch (e) { /* schon beendet */ } }
+  if (document.getElementById('scan')) scanOrientLock(false);
   foodScan = null;
   const el = document.getElementById('scan');
   if (el) el.remove();
@@ -1443,6 +1465,7 @@ async function foodScanStart() {
       <p class="scan-msg">Strichcode quer in den Rahmen halten, etwa 25 bis 30 cm Abstand. Ist es unscharf, etwas weiter weg.</p>
       <div class="scan-btns"><button class="btn" data-action="scan-type">Nummer eintippen</button>
         <button class="btn" data-action="scan-close">Abbrechen</button></div></div>`);
+  scanOrientLock(true);
   const video = document.querySelector('#scan video');
   const scan = foodScan = { stop: () => {} };
   const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
@@ -1659,6 +1682,22 @@ Object.assign(actions, {
     render();
   },
   'food-online': () => { const q = foodQuery.trim(); if (q) foodSearchOnline(q); },
+  // v494: ＋ in der Liste: sofort mit der Menge vom letzten Mal eintragen, in der Liste bleiben (für weitere Lebensmittel)
+  'food-quick': el => {
+    const f = foodGet(el.dataset.key), g = f ? foodLastG(f.key) : null;
+    if (!f || g == null) return;
+    const p = current.params, date = p.date || todayISO(), meal = MEALS[p.meal] ? p.meal : mealDefault();
+    const reopened = foodReopen(date);
+    data.foodLog.push({ id: uid(), date, meal, key: f.key, name: f.name, brand: f.brand || '', g: round1(g), per: f.per,
+      ...(f.mic ? { mic: f.mic } : {}), ...(f.supp ? { supp: true } : {}) });
+    if (f.src !== 'own' || data.foods[f.key]) foodRemember(f);
+    foodCache.delete(f.key);
+    foodSync(date);
+    saveData();
+    if (foodAnchor) foodAnchor.meal2 = meal;
+    if (reopened && !f.supp) foodReopenToast(); else toast(`${f.name} (${foodAmtLabel(f, g)}) zu ${mealLabel(meal)} hinzugefügt ✔`);
+    render();
+  },
   'food-pick': el => { foodAmt = null; go('foodamt', { date: current.params.date, meal: current.params.meal, key: el.dataset.key }); },
   'food-entry': el => { const fe = data.foodLog.find(x => x.id === el.dataset.id); foodAnchorSet(fe && fe.meal); foodAmt = null; go('foodamt', { date: current.params.date, id: el.dataset.id }); },
   'food-g-set': el => {
