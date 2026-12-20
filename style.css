@@ -2616,6 +2616,9 @@ header { flex-wrap: wrap; }
 #tr-head { position: relative; flex-basis: 100%; min-width: 0; }
 #tr-head[hidden] { display: none; }
 header.tr { padding-bottom: 8px; }
+/* v502: im Training schiebt die App die Seite selbst nach, wenn die Kopfleiste ihre Höhe ändert (trHeadSet);
+   die Verankerung des Browsers (Chrome/Android) würde sonst doppelt ausgleichen */
+html.trv { overflow-anchor: none; }
 header.tr h1 { font-size: 20px; letter-spacing: -.01em; }
 .trh-row { display: flex; align-items: center; gap: 10px; }
 .trh-where { flex: 1; min-width: 0; min-height: 36px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px;

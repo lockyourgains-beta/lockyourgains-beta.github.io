@@ -27,36 +27,67 @@ function aboutDatenschutz() {
   const who = legalReady()
     ? `${esc(LEGAL.name)}, ${esc(LEGAL.street)}, ${esc(LEGAL.city)}, E-Mail: <a href="mailto:${esc(LEGAL.email)}">${esc(LEGAL.email)}</a>`
     : LEGAL.email ? `Kontakt: <a href="mailto:${esc(LEGAL.email)}">${esc(LEGAL.email)}</a>` : 'siehe Impressum';
+  // v501: Store-App (App Store / Google Play) hat eigene Abschnitte; Health, Käufe und Scanner nur, wenn eingeschaltet (store.js)
+  const app = NATIVE.on, nf = k => typeof nativeFeat === 'function' && nativeFeat(k);
+  const store = NATIVE.platform === 'ios' ? 'den App Store (Apple Distribution International Ltd., Irland)' : 'Google Play (Google Ireland Ltd., Irland)';
+  const storeLink = NATIVE.platform === 'ios'
+    ? '<a href="https://www.apple.com/de/legal/privacy/" target="_blank" rel="noopener">Datenschutzrichtlinie von Apple</a>'
+    : '<a href="https://policies.google.com/privacy?hl=de" target="_blank" rel="noopener">Datenschutzerklärung von Google</a>';
+  const healthName = NATIVE.platform === 'ios' ? 'Apple Health' : 'Health Connect';
+  const secStore = `<h3>Laden und Aktualisieren der App</h3>
+    <p>Die App bekommst du über ${store}. Dafür gelten die Bedingungen des Stores; was der Store dabei verarbeitet (z. B. dein
+      Store-Konto, Kaufbelege und Absturzberichte, wenn du sie erlaubst), liegt in seiner Verantwortung. Wir sehen dort nur
+      zusammengefasste Zahlen wie Downloads, keine Angaben zu dir. Mehr dazu: ${storeLink}.</p>`;
+  const secHealth = nf('health') ? `<h3>${healthName}</h3>
+    <p>Nur wenn du „Aus Health“ antippst und es erlaubst, liest die App aus ${healthName} ${NATIVE.platform === 'ios' ? 'Schritte, Körpergewicht und Kalorien' : 'Schritte, Körpergewicht, Kalorien und Eiweiß'}
+      des Tages und trägt sie bei dir ein. Die App schreibt nichts in ${healthName}, und die Werte verlassen dein Gerät nicht. Den Zugriff
+      kannst du jederzeit in ${NATIVE.platform === 'ios' ? 'den Einstellungen unter Health' : 'Health Connect'} wieder entziehen.</p>` : '';
+  const secPay = nf('purchases') ? `<h3>Käufe</h3>
+    <p>Kaufst du die Vollversion, läuft die Zahlung über ${store}; wir bekommen keine Zahlungsdaten. Um den Kauf auf deinen Geräten
+      freizuschalten und wiederherzustellen, nutzt die App den Dienst RevenueCat (RevenueCat Inc., USA). Übertragen werden eine zufällige
+      Kennung der App, der Kaufbeleg des Stores, Gerätetyp und Land, keine Trainings-, Körper- oder Ernährungsdaten. Dabei können Daten in die USA
+      übertragen werden. Rechtsgrundlage ist die Erfüllung des Kaufvertrags (Art. 6 Abs. 1 lit. b DSGVO). Mehr dazu:
+      <a href="https://www.revenuecat.com/privacy" target="_blank" rel="noopener">Datenschutz bei RevenueCat</a>.</p>` : '';
+  // Der Scanner-Baustein nutzt auf beiden Systemen Googles ML Kit (läuft auf dem Gerät)
+  const scanNote = nf('scanner')
+    ? ' Den Barcode liest die Bilderkennung ML Kit von Google direkt auf deinem Gerät; Google bekommt dabei kein Bild, kann aber Angaben zur Nutzung und Leistung des Scanners erhalten.'
+    : '';
+  const secNotify = `<h3>Mitteilungen</h3>
+    <p>Erlaubst du Mitteilungen, plant die App sie selbst auf deinem Gerät, z. B. für das Ende der Satzpause. Es gibt dafür keinen Server
+      und keine Push-Dienste.</p>`;
   return `<div class="about-text">
     <p><b>Kurz gesagt:</b> Kein Konto, keine Werbung, kein Tracking, keine Cookies. Deine Trainings-, Körper- und Ernährungsdaten
       bleiben auf deinem Gerät, wir bekommen sie nicht zu sehen.</p>
     <h3>Verantwortlich</h3>
     <p>${who}</p>
     <h3>Deine Daten bleiben auf deinem Gerät</h3>
-    <p>Alles, was du einträgst (Pläne, Trainings, Körpergewicht, Ernährung, Zykluskalender), speichert die App nur im Speicher deines
-      Browsers auf diesem Gerät. Es gibt keinen Server, an den diese Daten geschickt werden. Darunter sind auch Gesundheitsdaten;
+    <p>Alles, was du einträgst (Pläne, Trainings, Körpergewicht, Ernährung, Zykluskalender), speichert die App nur ${app
+      ? 'im Speicher der App auf diesem Gerät, dazu eine zweite Kopie, ebenfalls im Speicher der App. Ist die Geräte-Sicherung deines Handys eingeschaltet (iCloud bzw. Google), kann sie den Speicher der App mitsichern; das richtest du selbst in den Einstellungen deines Handys ein.'
+      : 'im Speicher deines Browsers auf diesem Gerät.'} Es gibt keinen Server, an den diese Daten geschickt werden. Darunter sind auch Gesundheitsdaten;
       sie verlassen dein Gerät nur, wenn du selbst eine Sicherung exportierst und weitergibst.</p>
-    <h3>Aufruf der App (Hosting)</h3>
+    ${app ? secStore + secHealth + secPay : `<h3>Aufruf der App (Hosting)</h3>
     <p>Die App wird über <b>GitHub Pages</b> ausgeliefert (GitHub Inc., USA). Beim Laden verarbeitet GitHub technisch notwendige
       Angaben wie deine IP-Adresse, Zeitpunkt und Browser, um die Seite auszuliefern und vor Angriffen zu schützen. Dabei können Daten
       in die USA übertragen werden. Rechtsgrundlage ist unser berechtigtes Interesse an einer sicheren Bereitstellung
-      (Art. 6 Abs. 1 lit. f DSGVO). Mehr dazu: <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
+      (Art. 6 Abs. 1 lit. f DSGVO). Mehr dazu: <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>`}
     <h3>Lebensmittel suchen und Barcode scannen</h3>
     <p>Nur wenn du im Ernährungstagebuch online nach Produkten suchst oder einen Barcode scannst, fragt die App die freie Datenbank
       <b>Open Food Facts</b> (Open Food Facts, Frankreich) ab. Dabei werden der Barcode bzw. dein Suchbegriff und deine IP-Adresse übertragen,
       sonst nichts. Mehr dazu: <a href="https://world.openfoodfacts.org/privacy" target="_blank" rel="noopener">Datenschutz bei Open Food Facts</a>.
-      Die Kamera nutzt die App nur zum Scannen; das Bild wird auf deinem Gerät ausgewertet und weder gespeichert noch übertragen.</p>
+      Die Kamera nutzt die App nur zum Scannen; das Bild wird auf deinem Gerät ausgewertet und weder gespeichert noch übertragen.</p>${scanNote ? `<p>${scanNote.trim()}</p>` : ''}
     <h3>Fortschrittsfotos und Technik-Videos</h3>
     <p>Fotos und Videos, die du in der App aufnimmst oder auswählst, speichert die App nur auf deinem Gerät. Sie werden nicht übertragen und
       sind nicht in der normalen Sicherung. Fotos kannst du als eigene Datei sichern, Fotos und Videos über das Teilen-Menü in deiner Galerie
       ablegen. Wohin, bestimmst du. Die Kamera nutzt die App nur, wenn du selbst ein Foto oder Video aufnimmst.</p>
     <h3>Sicherungen</h3>
     <p>Eine Sicherung ist eine Datei, die du selbst speicherst oder teilst. Wohin sie geht, bestimmst du, wir haben keinen Zugriff darauf.
-      Auf Wunsch verschlüsselt die App die Sicherung mit einem Passwort (Einstellung unter „Deine Daten“); das Passwort wird nirgends gespeichert.</p>
+      Auf Wunsch verschlüsselt die App die Sicherung mit einem Passwort (Einstellung unter „Deine Daten“); das Passwort wird nirgends gespeichert.${nf('autoBackup')
+      ? ` Zusätzlich legt die App einmal pro Woche selbst eine Sicherung auf deinem Handy ab (${NATIVE.platform === 'ios' ? 'in der Dateien-App unter „Auf meinem iPhone“' : 'im Speicher der App'}), die letzten vier bleiben. Diese Sicherungen sind nicht verschlüsselt und verlassen dein Handy nur mit der Geräte-Sicherung oder wenn du sie selbst weitergibst.` : ''}</p>
+    ${app ? secNotify : ''}
     <h3>Fehlerprotokoll</h3>
     <p>Tritt in der App ein Fehler auf, merkt sie sich die letzten Fehler auf deinem Gerät: Fehlertext, betroffene Ansicht, App-Version und
       Zeitpunkt, keine Trainings- oder Gesundheitsdaten. Das Protokoll verlässt dein Gerät nur, wenn du es unter „Optionen“ →
-      „Fehlerprotokoll“ selbst teilst; dann kommen Gerätetyp und Browser dazu. Dort kannst du es auch jederzeit löschen.</p>
+      „Fehlerprotokoll“ selbst teilst; dann kommen Gerätetyp und ${app ? 'Betriebssystem' : 'Browser'} dazu. Dort kannst du es auch jederzeit löschen.</p>
     <h3>Feedback per E-Mail</h3>
     <p>Schreibst du uns über „Feedback geben“, öffnet die App nur dein eigenes Mailprogramm mit einer vorausgefüllten Nachricht, gesendet
       wird erst, wenn du selbst auf Senden tippst. Vorausgefüllt sind App-Version, Modus und Gerätetyp, auf Wunsch das Fehlerprotokoll;
@@ -65,12 +96,15 @@ function aboutDatenschutz() {
       liegt bei Google (Gmail); dabei können Daten in die USA übertragen werden. Mehr dazu:
       <a href="https://policies.google.com/privacy?hl=de" target="_blank" rel="noopener">Datenschutzerklärung von Google</a>.</p>
     <h3>Löschen</h3>
-    <p>Unter „Optionen“ → „Alles zurücksetzen“ löschst du alle Daten der App. Auch das Löschen der Website-Daten im Browser oder das
-      Entfernen der App vom Home-Bildschirm löscht sie.</p>
+    <p>Unter „Optionen“ → „Alles zurücksetzen“ löschst du alle Daten der App. ${app
+      ? 'Auch das Löschen der App vom Handy löscht sie, samt zweiter Kopie. Sicherungen, die du selbst gespeichert oder geteilt hast, bleiben, wo du sie abgelegt hast.'
+      : `Auch das Löschen der Website-Daten im Browser oder das
+      Entfernen der App vom Home-Bildschirm löscht sie.`}</p>
     <h3>Deine Rechte</h3>
     <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch
       sowie auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde. Da wir selbst keine Daten von dir speichern, wende dich bei Fragen zu
-      Hosting oder Lebensmittelsuche am besten direkt an GitHub bzw. Open Food Facts oder schreib uns.</p>
+      ${app ? `Store${nf('purchases') ? ', Käufen' : ''} oder Lebensmittelsuche am besten direkt an ${NATIVE.platform === 'ios' ? 'Apple' : 'Google'}${nf('purchases') ? ', RevenueCat' : ''} bzw. Open Food Facts oder schreib uns.`
+      : 'Hosting oder Lebensmittelsuche am besten direkt an GitHub bzw. Open Food Facts oder schreib uns.'}</p>
     <p class="hint">Stand: ${LEGAL_STAND}</p>
   </div>`;
 }

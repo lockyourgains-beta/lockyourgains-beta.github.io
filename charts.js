@@ -1163,6 +1163,12 @@ Object.assign(actions, {
   },
   // Zwischenablage lesen; klappt das nicht (Safari fragt nicht immer), Feld zum Einsetzen zeigen
   'health-paste': async () => {
+    // v501: Store-App: direkt aus Apple Health / Health Connect (store.js, ausgeschaltet)
+    if (typeof nativeFeat === 'function' && nativeFeat('health')) {
+      const t = await nativeHealthText();
+      if (t) applyHealthText(t);
+      return;
+    }
     let text = '';
     try { text = await navigator.clipboard.readText(); } catch (e) { /* nicht erlaubt */ }
     if (text && text.trim()) { applyHealthText(text); return; }

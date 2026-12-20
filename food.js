@@ -917,7 +917,7 @@ function renderFood(p) {
   const extraHtml = `<div class="card food-extra">${typeof microBtnHtml === 'function' ? microBtnHtml() : ''}${list.some(e => e.key !== FOOD_FILL) ? foodFsHtml(t, foodGoal(date)) : ''}
       ${nutIntakeForm ? nutIntakeFormHtml() : `<div class="row fe-src-btns">${healthOn() ? '<button class="btn" data-action="health-paste">❤️ Aus Health</button>' : ''}
         <button class="btn" data-action="nut-intake-open" data-date="${date}">✏️ Von Hand</button></div>
-      ${healthOn() ? healthPasteBox() + healthGuide() : ''}`}</div>`;
+      ${healthOn() && !(typeof nativeFeat === 'function' && nativeFeat('health')) ? healthPasteBox() + healthGuide() : ''}`}</div>`;
   const planDay = typeof nutPlanActive === 'function' && nutPlanActive() ? nutPlanDay(date)
     : typeof mgActive === 'function' && mgActive() ? mgDay(date, undefined, true) : null;  // v337 (v338: Rest des Tages neu gerechnet): von der App erstellter Plan (mealgen.js)
   const planMeals = (planDay && planDay.meals) || {};
@@ -1459,6 +1459,18 @@ function scanLoopZX(video, frame, alive, done) {
 }
 
 async function foodScanStart() {
+  // v501: Store-App: Scanner des Handys (store.js, ausgeschaltet); klappt er nicht, übernimmt der eigene Scanner
+  if (typeof nativeFeat === 'function' && nativeFeat('scanner')) {
+    const r = await nativeScan();
+    if (r.code) {
+      if (navigator.vibrate) navigator.vibrate(60);
+      const to = foodScanTarget || foodByCode;
+      foodScanTarget = null;
+      to(r.code, true);
+      return;
+    }
+    if (!r.fallback) { foodScanTarget = null; return; }
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { foodCodePrompt(); return; }
   document.body.insertAdjacentHTML('beforeend', `<div class="scan" id="scan">
       <video playsinline muted autoplay></video><div class="scan-frame"></div>

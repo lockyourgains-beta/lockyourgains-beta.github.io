@@ -327,6 +327,7 @@ let storeDb = null;
 function saveData() {
   if (!storeReady) return;
   const s = JSON.stringify(data);
+  nativeMirrorSave(s);  // v500: Store-App: Zweitkopie im festen App-Speicher (im Browser ohne Wirkung)
   if (storeMode === 'idb') {
     idbPut('data', s).catch(e => alert('Speichern fehlgeschlagen: ' + (e && e.message)));
     // Spiegel im alten Speicher, solange er passt – passt er nicht mehr, wird er entfernt (sonst wäre er veraltet)
@@ -386,8 +387,8 @@ async function storeInit() {
       }
       // Umgezogen, aber IndexedDB leer: mit dem Spiegel weiter (und neu kopieren) – ohne Spiegel nichts überschreiben
       if (!localStorage.getItem(STORE_KEY)) {
-        alert('Deine Daten wurden nicht gefunden. Bitte lade unter „Optionen“ deine letzte Sicherung.');
-        return;
+        if (!NATIVE.on) alert('Deine Daten wurden nicht gefunden. Bitte lade unter „Optionen“ deine letzte Sicherung.');
+        return;  // Store-App: nativeRestore holt die Zweitkopie
       }
     }
     // Umzug: kopieren, zurücklesen, Zeichen für Zeichen vergleichen – erst dann umschalten
@@ -407,12 +408,28 @@ async function storeInit() {
       if (localStorage.getItem(STORE_KEY)) localStorage.removeItem(STORE_MODE_KEY);
       else {
         block = true;
-        alert('Deine Daten konnten gerade nicht geladen werden. Bitte schließe die App und öffne sie neu. Es wurde nichts verändert.');
+        if (!NATIVE.on) alert('Deine Daten konnten gerade nicht geladen werden. Bitte schließe die App und öffne sie neu. Es wurde nichts verändert.');
       }
     }
   } finally {
     storeReady = !block;
   }
+}
+
+// v500: Store-App: Zweitkopie aus dem festen App-Speicher zurückholen, wenn die Daten der WebView fehlen oder älter sind
+// (das Handy darf den WebView-Speicher bei Platzmangel leeren). Ohne Kopie wird beim ersten Start eine angelegt.
+async function nativeRestore() {
+  if (!NATIVE.on) return;
+  const m = await nativeMirrorLoad();
+  if (!m) { if (storeReady) saveData(); return; }
+  if (storeReady && m.t <= nativeSavedAt()) return;
+  let d = null;
+  try { d = JSON.parse(m.data); } catch (e) { /* defekt -> nicht anfassen */ }
+  if (!isValidData(d)) return;
+  data = upgradeData(d);
+  draft = loadDraft();
+  storeReady = true;
+  saveData();
 }
 
 // Größe der gespeicherten Daten in Byte
@@ -434,6 +451,12 @@ function persistAdvice() {
 async function persistFill() {
   const el = document.getElementById('persist-info');
   if (!el) return;
+  if (NATIVE.on) {  // v500: Store-App: fester App-Speicher mit Zweitkopie
+    el.classList.add('ok');
+    el.innerHTML = '🔒 Deine Daten liegen im Speicher der App, mit einer zweiten Kopie. Sie bleiben, bis du die App löschst. Mach trotzdem regelmäßig eine Sicherung, z. B. für einen Handywechsel.'
+      + (typeof autoBackupInfo === 'function' ? autoBackupInfo() : '');
+    return;
+  }
   if (!navigator.storage || !navigator.storage.persisted) {
     el.innerHTML = 'ℹ️ Dein Browser verrät nicht, ob die Daten dauerhaft gespeichert sind. Mach regelmäßig eine Sicherung.';
     return;
@@ -539,7 +562,10 @@ const FEATURE_MODE = {
   'nut-health': 's', 'nut-history': 's', 'nut-trend-detail': 's', 'nut-measured': 'x', 'nut-train-q': 's', 'nut-explain': 's',
 };
 // Bestehende Nutzer ohne Wahl: Experte (so fehlt nach dem Update nichts); neue wählen bei der Begrüßung
-const appMode = () => (data.profile && APP_MODES[data.profile.mode] ? data.profile.mode : 'x');
+const appMode = () => {
+  const m = data.profile && APP_MODES[data.profile.mode] ? data.profile.mode : 'x';
+  return typeof payCap === 'function' ? payCap(m) : m;  // v501: Store-App mit Vollversion (store.js, ausgeschaltet)
+};
 const feat = k => APP_MODES[appMode()].rank >= APP_MODES[FEATURE_MODE[k] || 'e'].rank;
 const simpleMode = () => appMode() === 'e';
 const nameKey = name => String(name).trim().toLowerCase();
@@ -3605,6 +3631,7 @@ function restStart(ei, si = null, sub = null) {
   const min = nx && nx[0] !== ei ? p.rest : REST_MIN[kindOf(planExercise(en.name) || { name: en.name })] || 3;
   draft.rest = { ei, end: Date.now() + min * 60000, total: min * 60000, ...(nx ? { next: nx } : {}) };
   if (restCfg().sound) restAudio(true);  // im Tipp freischalten – das iPhone spielt Töne sonst später nicht ab
+  if (NATIVE.on) nativeRestAsk();  // v500: Store-App: einmal um Mitteilungen fürs Pausenende bitten
 }
 function restTick() {
   const r = draft && draft.rest;
@@ -3751,9 +3778,30 @@ function trMenuHtml() {
 function syncTrHead() {
   const on = current.view === 'training' && !!draft;
   document.querySelector('header').classList.toggle('tr', on);
+  document.documentElement.classList.toggle('trv', on);  // v502: eigenes Nachschieben statt Scroll-Verankerung (style.css)
   $trHead.hidden = !on;
   if (!on) { trMenuOpen = false; $trHead.innerHTML = ''; return; }
-  $trHead.innerHTML = trHeadHtml();
+  trHeadSet(trHeadHtml());
+}
+// v502 (User 2026-12-20: „springt beim Eintragen ab und zu rum“): Die Kopfleiste klebt oben, liegt aber im Seitenfluss.
+// Wird sie höher oder niedriger (Pause startet, Pause vorbei, Hinweis verschwindet nach 6 s, Text bricht anders um),
+// rutscht sonst alles darunter um genau diesen Betrag – mitten im Tippen. Darum: Lage des Feldes, in das getippt wird
+// (sonst des Inhalts direkt unter der Leiste), vorher merken und die Seite danach um die Abweichung nachschieben.
+function trAnchor() {
+  const a = document.activeElement;
+  if (a && a !== document.body && $view.contains(a)) return a;
+  const hb = document.querySelector('header').getBoundingClientRect().bottom;
+  const el = document.elementFromPoint(Math.round(window.innerWidth / 2), Math.round(hb) + 12);
+  return el && $view.contains(el) ? el : null;
+}
+function trHeadSet(html) {
+  if ($trHead.innerHTML === html) return;  // nichts geändert: nichts anfassen
+  const a = window.scrollY > 0 ? trAnchor() : null;
+  const t0 = a ? a.getBoundingClientRect().top : 0;
+  $trHead.innerHTML = html;
+  if (!a || !a.isConnected) return;
+  const d = a.getBoundingClientRect().top - t0;
+  if (Math.abs(d) >= 1) window.scrollBy(0, d);
 }
 
 // Details je Übung (v200): Kommentar, Ersetzen, Max., Steigerung, Ausführung und Werte vom letzten Mal sind zugeklappt.
@@ -3772,7 +3820,7 @@ function markSets(ei) {
     if (no) no.classList.toggle('done', st === 'done');
   });
   ssSyncNow();
-  if (!$trHead.hidden) $trHead.innerHTML = trHeadHtml();
+  if (!$trHead.hidden) trHeadSet(trHeadHtml());
 }
 // Supersatz (v210): nächsten Satz markieren und „Runde x von y“ nachziehen, ohne alles neu zu zeichnen
 function ssSyncNow() {
@@ -4946,7 +4994,7 @@ function modeAskCard() {
   if (p.mode || (!data.sessions.length && !data.plans.length)) return '';
   return `<div class="card hints mode-ask"><p><b>✨ Neu: Wähle, wie viel die App zeigt</b></p>
       <div class="mode-opts">${Object.entries(APP_MODES).map(([k, x]) =>
-        `<button class="split-opt ${modeAskSel === k ? 'on' : ''}" data-action="mode-ask-pick" data-m="${k}"><b>${x.icon} ${x.label}</b><small>${x.text}</small></button>`).join('')}</div>
+        `<button class="split-opt ${modeAskSel === k ? 'on' : ''}" data-action="mode-ask-pick" data-m="${k}"><b>${x.icon} ${x.label}${typeof payLock === 'function' ? payLock(k) : ''}</b><small>${x.text}</small></button>`).join('')}</div>
       <p class="hint">Bisher siehst du alles (Experte). Deine Daten und dein Plan bleiben in jedem Modus gleich, auch die Steigerung im
         Training. Wechseln kannst du jederzeit in den Optionen.</p>
       <button class="btn primary" data-action="mode-set" data-m="${modeAskSel}">${modeAskSel === 'x' ? 'So lassen' : 'Weiter'}</button></div>`;
@@ -4988,12 +5036,12 @@ function backupCard() {
 // Als App auf dem Home-Bildschirm löscht das iPhone die Daten nicht nach 7 Tagen ohne Besuch (Safari-Regel für Websites),
 // und Android sagt eher „dauerhafter Speicher“ zu. Wichtig: Auf dem iPhone hat die Home-Bildschirm-App einen EIGENEN Speicher,
 // getrennt von Safari – wer schon Daten hat, muss sie per Sicherung mitnehmen. Android teilt den Speicher, dort kein Umzug.
-const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isStandalone = () => NATIVE.on || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isAndroid = () => /Android/.test(navigator.userAgent);
 // v321: Erklärungen nur fürs eigene System. osIs('ios'|'android') ist auch wahr, wenn das System unbekannt ist (Computer) – dann bleibt alles sichtbar
 const osIs = k => { const i = isIOS(), a = isAndroid(); return !(i || a) || (k === 'ios' ? i : a); };
-const healthOn = () => feat('nut-health') && osIs('ios');  // Apple Health gibt es nur auf dem iPhone
+const healthOn = () => feat('nut-health') && (osIs('ios') || (typeof nativeFeat === 'function' && nativeFeat('health')));  // Apple Health nur auf dem iPhone; v501: Health Connect in der Store-App (aus)
 // Text aus einem Foto kopieren (Plan-Übernahme): Anleitung je System
 const ocrStepsText = () => isIOS() ? 'Foto öffnen, auf den Text tippen und halten, „Alle auswählen“ → „Kopieren“.'
   : isAndroid() ? 'Foto mit Google Lens öffnen → „Text“ → „Alles kopieren“.'
@@ -5049,7 +5097,14 @@ function installOptionsCard() {
 }
 // iPhone, App vom Home-Bildschirm, noch leer: vielleicht vorher in Safari benutzt -> Sicherung importieren anbieten
 function iosMoveCard() {
-  if (!isIOS() || !isStandalone() || hasOwnData() || data.moveHintSeen) return '';
+  if (!(isIOS() || NATIVE.on) || !isStandalone() || hasOwnData() || data.moveHintSeen) return '';
+  // v500: Store-App: Umzug aus der Web-App (Browser oder Home-Bildschirm) über die Sicherung
+  if (NATIVE.on) return `<div class="card hints"><p><b>📂 Hast du die App vorher im Browser benutzt?</b></p>
+      <p class="hint">Die App aus dem Store hat einen eigenen Speicher. Deine bisherigen Daten holst du so: In der alten App unter
+        Optionen → Deine Daten eine Sicherung exportieren und hier importieren.</p>
+      <div class="row"><button class="btn primary" data-action="import">Sicherung importieren</button>
+        <button class="btn" data-action="move-hint-no">Nein, ich fange neu an</button></div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden></div>`;
   return `<div class="card hints"><p><b>📂 Hast du die App vorher in Safari benutzt?</b></p>
       <p class="hint">Auf dem iPhone hat die App auf dem Home-Bildschirm einen eigenen Speicher. Deine bisherigen Daten holst du mit
         der Sicherung, die du in Safari exportiert hast.</p>
@@ -7195,7 +7250,7 @@ const APP_SHORT = 'Gainslocker';   // Kurzname: unter dem Symbol und in Dateinam
 // Beta (eigene Adresse lockyourgains-beta.github.io, eigener Speicher) und alte Adresse (Umzugshilfe) – an der Adresse erkannt
 // (zum Testen ohne echte Adresse: localStorage „trainingsapp-kanal“ = 'beta' bzw. 'alt')
 const CHANNEL_TEST = (() => { try { return localStorage.getItem('trainingsapp-kanal') || ''; } catch (e) { return ''; } })();
-const IS_BETA = /-beta\.github\.io$/i.test(location.hostname) || CHANNEL_TEST === 'beta';
+const IS_BETA = /-beta\.github\.io$/i.test(location.hostname) || CHANNEL_TEST === 'beta' || NATIVE.channel === 'test';  // v500: Testversion der Store-App
 const OLD_HOST = /^stepup-strength\.github\.io$/i.test(location.hostname) || CHANNEL_TEST === 'alt';
 // v249 (User 2026-11-14): Umzugsmeldung vorerst aus (MOVE_ON); wenn sie wieder an soll, zeigt sie auf die Beta-Seite
 const MOVE_ON = true;  // v395 (User 2026-11-25): Umzugsmeldung wieder an, mit Sicherungs-Knopf
@@ -7467,7 +7522,7 @@ function modeCard() {
   return `<div class="card mode-card">
       <h2>Modus</h2>
       <div class="seg three mode-seg">${Object.entries(APP_MODES).map(([k, x]) =>
-        `<button class="${m === k ? 'on' : ''}" data-action="mode-set" data-m="${k}">${x.label}</button>`).join('')}</div>
+        `<button class="${m === k ? 'on' : ''}" data-action="mode-set" data-m="${k}">${x.label}${typeof payLock === 'function' ? payLock(k) : ''}</button>`).join('')}</div>
       <p class="hint mode-desc"><b>${APP_MODES[m].icon} ${APP_MODES[m].label}:</b> ${APP_MODES[m].text} Ein Wechsel ändert nichts an deinen Daten.
         Die Trainingssteuerung ist in allen Modi dieselbe.</p>
     </div>`;
@@ -7568,6 +7623,15 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 502, date: '2026-12-20', items: [
+    ["Training: Die Seite springt beim Eintragen nicht mehr. Wenn die Pause startet, abläuft oder der Hinweis „Pause vorbei“ verschwindet, bleibt das Feld, in das du gerade einträgst, an seiner Stelle. Das betraf vor allem das iPhone."],
+  ] },
+  { v: 501, date: '2026-12-20', items: [
+    ["Weitere Vorbereitung auf die Store-Apps: Scanner des Handys, Werte aus Health, automatische Sicherung und Vollversion sind vorbereitet, aber noch ausgeschaltet. Im Browser ändert sich nichts."],
+  ] },
+  { v: 500, date: '2026-12-19', items: [
+    ["Vorbereitung auf die Apps für App Store und Google Play: Teilen, Sicherung und Speicher funktionieren dort über das Handy. Im Browser ändert sich nichts."],
+  ] },
   { v: 499, date: '2026-12-13', items: [
     ["Zyklus-Rückblick ausführlicher: Woche für Woche mit Trainings, Sätzen und Dauer, alle Muskelgruppen mit Sätzen und Kraft, alle Übungen mit dem besten Satz am Anfang und am Ende, dein stärkstes Training, ein Vergleich mit dem Zyklus davor als Tabelle, Körpergewicht und Ernährung im Zeitraum des Zyklus, Zwicken im Training, Cardio, Yoga und Mobility sowie dein Gefühl am Ende des Zyklus."],
     ["Muskel-Lexikon: Die Alltagsbeispiele bei den Funktionen sind wieder raus, z. B. beim Greifen in ein hohes Regal. Beispiele mit Trainingsübungen bleiben."],
@@ -8626,6 +8690,7 @@ function deviceText() {
   const os = /iPhone|iPad|iPod/.test(ua) ? `${/iPad/.test(ua) ? 'iPad' : 'iPhone'} iOS ${((ua.match(/OS (\d+)[_.](\d+)/) || []).slice(1).join('.')) || '?'}`
     : /Android (\d+)/.test(ua) ? `Android ${ua.match(/Android (\d+)/)[1]}` : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : 'anderes Gerät';
   const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  if (NATIVE.on) return `${os} | Store-App${NATIVE.channel === 'test' ? ' (Test)' : ''}`;  // v500
   return `${os} | ${br}${isStandalone() ? ' | Home-Bildschirm' : ''}`;
 }
 function errReport() {
@@ -11028,6 +11093,7 @@ ${done ? 'Die eingetragenen Sätze dieser Übung gehen verloren. ' : ''}Im Plan 
 
   export: () => exportData().then(() => render()),  // danach verschwindet die Erinnerung
   'mode-set': el => {
+    if (typeof payNeeded === 'function' && payNeeded(el.dataset.m)) { go('paywall', { m: el.dataset.m }); return; }  // v501 (aus)
     data.profile = { ...(data.profile || {}), mode: el.dataset.m, modeUpSeen: el.dataset.m };
     saveData();
     toast(`Modus „${APP_MODES[el.dataset.m].label}“`);
@@ -11265,7 +11331,7 @@ const fields = {
     const was = subDone(sub);
     sub.reps = el.value.replace(/[^0-9]/g, '');
     el.classList.toggle('done', subDone(sub));
-    if (!was && subDone(sub)) { restStart(ei, si, j); if (!$trHead.hidden) $trHead.innerHTML = trHeadHtml(); }
+    if (!was && subDone(sub)) { restStart(ei, si, j); if (!$trHead.hidden) trHeadSet(trHeadHtml()); }
     saveDraft();
   },
   'tr-sub-w': el => {
@@ -12692,6 +12758,7 @@ actions['welcome-import'] = () => {
 async function boot() {
   channelInit();
   await storeInit();  // Daten aus IndexedDB (bzw. Umzug dorthin) – erst danach zeichnen
+  await nativeRestore();  // v500: Store-App: Zweitkopie, falls die WebView-Daten fehlen
   // v306: das englische Wörterbuch (700 KB) nur auf Englisch laden – vor dem ersten Übersetzen und Zeichnen
   if (i18nLang() === 'en' && !i18nEnReady()) {
     try { await loadScript(i18nSrc('lang-en.js')); } catch (e) { /* ohne Wörterbuch bleibt es deutsch */ }
@@ -12709,7 +12776,7 @@ async function boot() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else setTimeout(boot);
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !NATIVE.on) {  // v500: Store-App bekommt Updates über den Store
   // Neue Version übernommen (neuer Service Worker hat die Kontrolle) -> einmal neu laden, damit sie sofort sichtbar ist.
   // Nicht beim allerersten Start (da gab es noch keinen Service Worker).
   if (navigator.serviceWorker.controller) {
@@ -12731,7 +12798,7 @@ if ('serviceWorker' in navigator) {
     });
   }).catch(() => { /* z. B. ohne HTTPS */ });
 }
-if (navigator.storage && navigator.storage.persist) {
+if (navigator.storage && navigator.storage.persist && !NATIVE.on) {
   navigator.storage.persist().catch(() => {});
 }
 

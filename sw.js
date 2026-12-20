@@ -4,11 +4,12 @@
 // Wichtig: immer direkt vom Server laden (cache: 'reload' / 'no-cache'), nicht aus dem Browser-Zwischenspeicher –
 // GitHub Pages erlaubt dort 10 Minuten, sonst landen kurz nach einem Update noch alte Dateien im neuen Cache.
 
-const CACHE = 'trainingsapp-v499';
+const CACHE = 'trainingsapp-v502';
 const FILES = [
   './',
   './index.html',
   './style.css',
+  './native.js',
   './i18n.js',
   './lang-en.js',
   './food-en.js',
@@ -42,6 +43,7 @@ const FILES = [
   './tour.js',
   './sports.js',
   './cali.js',
+  './store.js',
   './zxing.min.js',
   './fonts/barlow-400.woff2',
   './fonts/barlow-600.woff2',
