@@ -2685,6 +2685,19 @@ header.tr h1 { font-size: 20px; letter-spacing: -.01em; }
 [data-look="plain"] .trh-rest { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 [data-look="plain"] .trh-rest-t, [data-look="plain"] .trh-rest.over .trh-rest-t { color: var(--text); }
 [data-look="plain"] .trh-rest button { box-shadow: inset 0 0 0 1px var(--line); }
+/* v506: Pause in der Zeile „Übung x von y“, Balken statt Fortschrittsbalken: Kopfleiste bleibt immer gleich hoch */
+.trh-row { min-height: 36px; }
+.trh-row .trh-rest { flex: 1; min-width: 0; box-sizing: border-box; height: 36px; margin: 0; padding: 0 3px 0 10px; gap: 4px; border-radius: 12px; }
+.trh-rest-t { display: flex; align-items: baseline; gap: 6px; }
+.trh-rest-t b { flex: none; }
+.trh-rest-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trh-rest.over > .trh-rest-l { flex: 1; font-size: 15px; font-weight: 650; color: var(--success); }
+.trh-rest button.trh-rest-l, .trh-rest.over button.trh-rest-l { flex: 0 1 auto; min-height: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; text-align: left; }
+.trh-rest.over > button.trh-rest-l { flex: 1; color: var(--success); }
+.trh-row .trh-rest button:not(.trh-rest-l) { min-height: 30px; padding: 0 8px; font-size: 13.5px; }
+.trh-bar.rest { height: 5px; margin-top: 4px; }
+[data-look="plain"] .trh-rest button.trh-rest-l { box-shadow: none; }
+[data-look="plain"] .trh-rest.over > .trh-rest-l { color: var(--text); }
 /* ---------- Verlauf mit vier Bereichen (v203) ---------- */
 .hist-seg button { min-height: 42px; padding: 0 2px; font-size: 15px; white-space: nowrap; }
 .hist-seg button.on::before { content: none; }

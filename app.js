@@ -1225,6 +1225,36 @@ function atLeastMinReps(p, t) {
   return { weight: Math.max(t.weights ? t.weights[0] : step, w), reps: minReps() };
 }
 
+// v503 (User 2026-12-20): Grenzen für Wiederholungen je Übung (ex.repLimits = [nie unter, nie über], je null = offen).
+// Dazwischen läuft alles wie gewohnt (Bereich des Tages, Ermüdung, Steigerung); die Grenzen greifen nur, wenn ein Vorschlag sie verlässt.
+// Zu wenig Wdh.: dieser Satz bekommt weniger Gewicht (selbst gewähltes Gewicht bleibt). Zu viele: beim Start (up) die nächste(n)
+// Gewichtsstufe(n) (höchstens 2), solange die Untergrenze hält, sonst und im laufenden Training (nie schwerer als davor) bleibt es bei der Obergrenze.
+function inRepLimits(p, t, up = false, keepWeight = false) {
+  const r = t && t.repLimits;
+  if (!r || !p || p.reps == null || t.hold) return p;
+  const lo = r[0] != null ? Math.max(r[0], minReps()) : null, hi = r[1] != null ? Math.max(r[1], lo || 1) : null;
+  const tt = { step: 2.5, ...t };
+  if (lo != null && p.reps < lo) {
+    if (p.weight == null) return t.bodyweight ? { ...p, reps: lo } : p;
+    if (keepWeight) return p;
+    const w = wSnap(p.weight * repFactor(lo + t.rir) / repFactor(p.reps + t.rir), tt, Math.floor);
+    return { weight: Math.max(t.weights ? t.weights[0] : tt.step, w), reps: lo };
+  }
+  if (hi != null && p.reps > hi) {
+    let q = p;
+    if (up && !keepWeight && p.weight != null) {
+      const floor = Math.max(lo || 0, minReps());
+      for (let w = wUp(p.weight, tt), n = 0; w != null && q.reps > hi && n < 2; w = wUp(w, tt), n++) {  // höchstens 2 Stufen auf einmal
+        const reps = repsAtWeight(p.reps, t.rir, p.weight, w);
+        if (reps < floor) break;
+        q = { weight: w, reps };
+      }
+    }
+    return q.reps > hi ? { ...q, reps: hi } : q;
+  }
+  return p;
+}
+
 // Satzziel laut Plan: Satz 1 = Ziel-Wdh., danach je Satz FATIGUE weniger (mind. minReps())
 const goalReps = (t, i) => Math.max(minReps(), t.reps - FATIGUE * i);
 
@@ -1361,6 +1391,7 @@ function recalcSets(ei, typing = false) {  // v420: typing = beim Eintippen, Hin
         reps: Math.min(p.reps, t.bodyweight && pl && pl.reps != null ? pl.reps : t.reps),
       };
     }
+    p = inRepLimits(p, ttj, false, !!s.manualWeight);  // v503: Grenzen der Übung
     if (!first) { first = p; firstJ = j; firstLast = last; firstCap = cap0; firstReduced = reduced; firstFat = cap0 - cap + FATIGUE * (j - last); }
     const weight = p.weight != null ? fmtNum(p.weight) : s.weight;
     if (weight !== s.weight) { s.weight = weight; setInput('tr-weight', ei, j, weight); }
@@ -1372,7 +1403,7 @@ function recalcSets(ei, typing = false) {  // v420: typing = beim Eintippen, Hin
     (first.weight != null ? `${fmtNum(first.weight)} kg × ` : '') + `${first.reps} Wdh. ` +
     (firstReduced
       ? `(Ziel um mind. ${MISS_REPS} Wdh. verfehlt → weniger Gewicht statt weniger Wdh.)`
-      : `(${fmtNum(rirAt(t, firstJ))} im Tank, −${fmtNum(firstFat)} Ermüdung${firstFat !== FATIGUE * (firstJ - last) ? ' wie im Vorschlag' : ''}, mind. ${minReps()} Wdh.)`);
+      : `(${fmtNum(rirAt(t, firstJ))} im Tank, −${fmtNum(firstFat)} Ermüdung${firstFat !== FATIGUE * (firstJ - last) ? ' wie im Vorschlag' : ''}, ${limitsNote(t)} Wdh.)`);
   const note = $view.querySelector(`[data-note="${ei}"]`);
   if (note) { note.textContent = en.note; note.hidden = false; }
 }
@@ -2029,6 +2060,9 @@ function dayGroups(day) {
 // Vorrang: Übung vor Tag vor dem festen Bereich des Tages (niedrig/hoch). Gestartet und gesteigert wird wie bisher ab dem unteren Ende.
 const okRange = r => Array.isArray(r) && r.length === 2 && r[0] >= 1 && r[1] >= r[0];
 function repRangeFor(day, ex) {
+  return rangeInLimits(repRangeRaw(day, ex), repLimitsOf(ex));  // v503: in die Grenzen der Übung geschoben
+}
+function repRangeRaw(day, ex) {
   if (ex && okRange(ex.repRange)) return ex.repRange;
   if (day && okRange(day.repRange) && dayIntensity(day)) return day.repRange;
   const int = dayIntensity(day);
@@ -2036,13 +2070,41 @@ function repRangeFor(day, ex) {
 }
 function repsFor(day, ex) {
   const r = repRangeFor(day, ex);
-  return r ? r[0] : ex.reps;
+  return r ? r[0] : repsInLimits(ex.reps, repLimitsOf(ex));
 }
 
 // v444: oberes Ende des Bereichs (doppelte Progression), ohne Bereich wie das untere Ende
 function repHiFor(day, ex) {
   const r = repRangeFor(day, ex);
-  return r ? r[1] : ex.reps;
+  return r ? r[1] : repsInLimits(ex.reps, repLimitsOf(ex));
+}
+
+// v503: Grenzen der Übung [nie unter, nie über] (je null = offen), null ohne Grenzen
+function repLimitsOf(ex) {
+  const r = ex && !holdSec(ex.name) && Array.isArray(ex.repLimits) ? ex.repLimits : null;
+  if (!r || (r[0] == null && r[1] == null)) return null;
+  return [r[0] != null ? r[0] : null, r[1] != null ? Math.max(r[1], r[0] || 0) : null];
+}
+// Bereich in die Grenzen schieben: die verletzte Seite rückt an die Grenze, die andere bleibt, solange mind. 2 Wdh. Spielraum bleiben
+// (Niedrig 6–8 mit „nie unter 8“ → 8–10, Hoch 10–15 mit „nie über 12“ → 10–12)
+function rangeInLimits(r, lim) {
+  if (!r || !lim) return r;
+  const [lo, hi] = lim, wd = Math.min(2, r[1] - r[0]);
+  let a = r[0], b = r[1];
+  if (lo != null && a < lo) { a = lo; b = Math.max(b, a + wd); }
+  if (hi != null && b > hi) { b = hi; a = Math.min(a, b - wd); }
+  if (lo != null) a = Math.max(a, lo);
+  b = Math.max(a, b);
+  return a === r[0] && b === r[1] ? r : [a, b];
+}
+const repsInLimits = (n, lim) => n == null || !lim ? n : Math.min(lim[1] != null ? lim[1] : n, Math.max(lim[0] != null ? lim[0] : n, n));
+const limitsTarget = ex => repLimitsOf(ex) ? { repLimits: repLimitsOf(ex) } : {};
+// Hinweis im Training: welche Grenze gerade gilt
+function limitsNote(t) {
+  const r = t.repLimits;
+  if (!r) return `mind. ${minReps()}`;
+  const lo = Math.max(r[0] || 0, minReps());
+  return r[1] != null ? `${lo} bis ${Math.max(lo, r[1])}` : `mind. ${lo}`;
 }
 
 function repRangeText(day, ex) {
@@ -2061,6 +2123,17 @@ function exRangeHtml(day, ex, i) {
   return `<div class="rr-box"><p class="lbl">Eigener Wdh.-Bereich</p>${rangeInputHtml('ex', ex.repRange, i)}
       <p class="hint nut-small">Gilt nur für diese Übung. Die App startet am unteren Ende. Kommt Satz 1 über das obere Ende, gibt es die nächste Gewichtsstufe.${ex.repRange[0] < minReps() ? ` Vorschläge gehen nie unter ${minReps()} Wdh.` : ''}</p>
       <button class="link-btn" data-action="ex-rr-off" data-i="${i}">↺ Bereich des Tages verwenden</button></div>`;
+}
+
+// v503: Grenzen für Wiederholungen (Übung im Plan)
+function exLimitsHtml(day, ex, i) {
+  if (!feat('day-reprange') || !ex.name.trim() || holdSec(ex.name)) return '';
+  if (!Array.isArray(ex.repLimits)) return `<button class="link-btn rr-open" data-action="ex-rl" data-i="${i}">↕ Grenzen für Wiederholungen</button>`;
+  const inp = (k, v) => `<input class="inp rr-in" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-field="rl" data-k="${k}" data-i="${i}" value="${v != null ? v : ''}" placeholder="–">`;
+  return `<div class="rr-box"><p class="lbl">Grenzen für Wiederholungen</p>
+      <div class="rr-row"><span>nie unter</span>${inp(0, ex.repLimits[0])}<span>nie über</span>${inp(1, ex.repLimits[1])}<span>Wdh.</span></div>
+      <p class="hint nut-small">Gilt nur für diese Übung, ein Feld darf leer bleiben. Dazwischen rechnet und steigert die App wie gewohnt. Liegt der Bereich des Tages außerhalb, wird er in die Grenzen geschoben. Reicht die Kraft nicht für die untere Grenze, gibt es für diesen Satz weniger Gewicht. Wären es mehr als die obere Grenze, gibt es zu Beginn des Trainings die nächste Gewichtsstufe, im laufenden Training bleibt es bei der oberen Grenze.</p>
+      <button class="link-btn" data-action="ex-rl-off" data-i="${i}">✕ Grenzen entfernen</button></div>`;
 }
 
 const VOL_WEEKS = 4;  // Eckwerte Intro, W2, W3, W4 – bei anderer Zykluslänge als Kurve (siehe curveAt)
@@ -3146,8 +3219,9 @@ function nextPreview(en) {
     }
     const tI = tAt(t, iNext);
     p = atLeastMinReps(p, tI);
+    p = inRepLimits(p, tI, true);  // v503: Grenzen der Übung
     if (p.weight != null && lastW[v] != null && p.weight > lastW[v]) {
-      p = { weight: lastW[v], reps: Math.max(minReps(), repsAtWeight(p.reps, tI.rir, p.weight, lastW[v])) };
+      p = inRepLimits({ weight: lastW[v], reps: Math.max(minReps(), repsAtWeight(p.reps, tI.rir, p.weight, lastW[v])) }, tI);
     }
     if (p.weight != null) lastW[v] = p.weight;
     const dir = p.weight == null || src.weight == null || p.weight === src.weight ? ''
@@ -3503,6 +3577,7 @@ function proposeSet(en, i, v) {
     p = { weight: parseNum(b.weight), reps: parseNum(b.reps) };
   }
   if (!t.own) p = atLeastMinReps(p, t);  // eigener Plan: Wdh. bleiben, wie eingetragen
+  p = inRepLimits(p, t, true);  // v503: Grenzen der Übung (beim Start darf es dafür schwerer werden)
   return {
     set: {
       weight: p.weight != null ? fmtNum(p.weight) : '',
@@ -3525,6 +3600,7 @@ function applyPenalty(set, t, pen) {
   let w = parseNum(set.weight);
   if (reps < minReps() && w != null) ({ weight: w, reps } = planSet(reps + t.rir, w, { step: 2.5, ...t }, 0));
   if (w == null) reps = Math.max(minReps(), reps);
+  ({ weight: w, reps } = inRepLimits({ weight: w, reps }, t));  // v503: lieber leichter als unter die Grenze
   return {
     ...set,
     weight: w != null ? fmtNum(w) : set.weight,
@@ -3558,10 +3634,19 @@ function notHeavierThanBefore(en, i, v, set) {
   return cap({ ...set, weight: fmtNum(pw), reps: String(reps), baseWeight: pw });
 }
 
+// v503: Grenzen der Übung auf einen fertigen Satzvorschlag (Strings) anwenden, ohne schwerer zu werden
+function limitSet(set, t) {
+  if (!t.repLimits) return set;
+  const w = parseNum(set.weight), r = parseNum(set.reps);
+  const q = inRepLimits({ weight: w, reps: r }, t);
+  if (q.reps === r && q.weight === w) return set;
+  return { ...set, reps: String(q.reps), ...(q.weight !== w && q.weight != null ? { weight: fmtNum(q.weight), baseWeight: q.weight } : {}) };
+}
+
 // Satz i (neu) vorschlagen und den ursprünglichen Vorschlag für die Bremse merken
 function applyProposal(en, i, v) {
   const { set: proposed, rule } = proposeSet(en, i, v);
-  const set = notHeavierThanBefore(en, i, v, applyPenalty(proposed, tAt(en.target, i), draft.penalty || 0));
+  const set = limitSet(notHeavierThanBefore(en, i, v, applyPenalty(proposed, tAt(en.target, i), draft.penalty || 0)), tAt(en.target, i));
   en.sets[i] = set;
   if (isTech(v)) { set.subs = techSubs(en, i, v, set); set.subVariant = v; }  // Intensitätstechnik (v211): Teil-Sätze
   en.planned[i] = { weight: parseNum(set.weight), reps: parseNum(set.reps), variant: v };
@@ -3647,30 +3732,34 @@ function restTick() {
   if (t) t.textContent = fmtClock(Math.ceil(left / 1000) * 1000);
   if (b) b.style.width = Math.round(left / r.total * 100) + '%';
 }
+// v506 (User 2026-12-21, iPhone: Seite sprang beim Eintragen, Leisten blieben hängen): Die Pause steht in derselben Zeile wie
+// „Übung x von y“ und ihr Balken an der Stelle des Fortschrittsbalkens. Die Kopfleiste behält so immer dieselbe Höhe, beim
+// Eintragen verschiebt sich nichts und die App muss nicht nachscrollen, während die Tastatur offen ist.
 function restHtml() {
   const r = draft && draft.rest;
   if (!r) return '';
   const left = r.end - Date.now();
   if (left <= -REST_LINGER) return '';
+  const nx = restNextLabel(r);
+  const lbl = nx ? `<button class="trh-rest-l" data-action="tr-jump">` : '<span class="trh-rest-l">';
+  const lblEnd = nx ? '</button>' : '</span>';
   if (left <= 0) {
-    return `<div class="trh-rest over"><span class="trh-rest-t">Pause vorbei, weiter geht’s 💪</span>
-      <button data-action="rest-skip">OK</button></div>${restNextHtml(r)}`;
+    return `<div class="trh-rest over">${lbl}${nx ? `Weiter mit ${nx} 💪` : 'Pause vorbei, weiter geht’s 💪'}${lblEnd}
+      <button data-action="rest-skip">OK</button></div>`;
   }
-  return `<div class="trh-rest"><span class="trh-rest-t">Pause <b id="tr-rest-left">${fmtClock(Math.ceil(left / 1000) * 1000)}</b></span>
+  return `<div class="trh-rest"><span class="trh-rest-t">${lbl}${nx ? (r.myo ? nx : `Danach ${nx}`) : 'Pause'}${lblEnd}<b id="tr-rest-left">${fmtClock(Math.ceil(left / 1000) * 1000)}</b></span>
       <button data-action="rest-add" data-s="-30">−30 s</button><button data-action="rest-add" data-s="30">+30 s</button>
-      <button data-action="rest-skip">Weiter</button></div>
-    <div class="trh-bar rest"><i id="tr-rest-bar" style="width:${Math.round(left / r.total * 100)}%"></i></div>${restNextHtml(r)}`;
+      <button data-action="rest-skip">Weiter</button></div>`;
 }
-// Supersatz (v210): welcher Satz als Nächstes dran ist, z. B. „Danach: B2 | Rudern am Kabel“
-function restNextHtml(r) {
-  if (r.myo) {
-    const en = draft.entries[r.ei];
-    return en ? `<button class="trh-next" data-action="tr-jump">Danach: <b>Mini-Satz ${r.myo[1] + 1} | ${esc(en.name)}</b></button>` : '';
-  }
+const restBarHtml = () => { const r = draft && draft.rest; const left = r ? r.end - Date.now() : 0;
+  return r && left > 0 ? `<div class="trh-bar rest"><i id="tr-rest-bar" style="width:${Math.round(left / r.total * 100)}%"></i></div>` : ''; };
+// Supersatz (v210): welcher Satz als Nächstes dran ist, z. B. „B2“ (antippen springt hin), Myo: „Mini-Satz 2“
+function restNextLabel(r) {
+  if (r.myo) return draft.entries[r.ei] ? `Mini-Satz ${r.myo[1] + 1}` : '';
   if (!r.next) return '';
   const [ei, si] = r.next, en = draft.entries[ei], p = draftPairs().get(ei);
   if (!en || !p || isDone(en.sets[si] || {})) return '';
-  return `<button class="trh-next" data-action="tr-jump">Danach: <b>${p.role}${si + 1} | ${esc(en.name)}</b></button>`;
+  return `${p.role}${si + 1}`;
 }
 // Signal am Ende: Vibration (nur Android – iPhone erlaubt Web-Apps keine Vibration) und/oder Ton
 function restSignal() {
@@ -3754,13 +3843,14 @@ function trHeadHtml() {
   const { all, done, cur } = trProgress();
   const pct = all ? Math.round(done / all * 100) : 0;
   const where = cur < 0 ? 'Alles erledigt ✓' : `Übung ${cur + 1} von ${draft.entries.length}`;
+  const rest = restHtml(), rbar = rest && restBarHtml();  // v506: Pause statt Fortschritt, gleiche Höhe
   return `<div class="trh-row">
-      <button class="trh-where" data-action="tr-jump">${where}<span> | ${done}/${all} Sätze</span></button>
-      <span class="trh-time">⏱ <b id="tr-timer">${fmtClock(Date.now() - Date.parse(draft.date))}</b></span>
+      ${rest || `<button class="trh-where" data-action="tr-jump">${where}<span> | ${done}/${all} Sätze</span></button>
+      <span class="trh-time">⏱ <b id="tr-timer">${fmtClock(Date.now() - Date.parse(draft.date))}</b></span>`}
       <button class="trh-menu-btn" data-action="tr-menu" aria-label="Mehr" aria-expanded="${trMenuOpen}">⋯</button>
     </div>
-    <div class="trh-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-    ${restHtml()}${trMenuOpen ? trMenuHtml() : ''}`;
+    ${rbar || `<div class="trh-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`}
+    ${trMenuOpen ? trMenuHtml() : ''}`;
 }
 function trMenuHtml() {
   const lastDur = lastDuration(draft.dayId);
@@ -4803,7 +4893,39 @@ function go(view, params = {}) {
   window.scrollTo(0, 0);
 }
 
+// v505 (User 2026-12-21: „im Training ganz unten gelandet“): Neuzeichnen im laufenden Training hält die Stelle, die man gerade
+// bedient (angetippter Knopf, Feld mit Fokus, sonst die Zeile unter der Kopfleiste), auf derselben Bildschirmhöhe. Ein Feld mit
+// Fokus wird vorher verlassen: Verschwindet es beim Neuzeichnen samt offener Tastatur, setzt das iPhone die Seite sonst neu.
+let renderedView = null;
+function trKeepMark() {
+  const act = actionNow && actionNow.el && $view.contains(actionNow.el) ? actionNow.el : null;
+  const el = act || trAnchor();
+  if (!el) return null;
+  const sels = [];
+  const ds = el.dataset || {}, attr = (k, v) => v != null ? `[data-${k}="${CSS.escape(String(v))}"]` : '';
+  if (ds.action || ds.field) sels.push((ds.action ? attr('action', ds.action) : attr('field', ds.field)) + attr('ei', ds.ei) + attr('si', ds.si) + attr('f', ds.f) + attr('k', ds.k));
+  const row = el.closest('[data-ei][data-si]');
+  if (row) sels.push(`[data-setno="${row.dataset.ei}-${row.dataset.si}"]`, `[data-field="tr-reps"][data-ei="${row.dataset.ei}"][data-si="${row.dataset.si}"]`);
+  const card = el.closest('[data-ei]');
+  if (card) sels.push(`section.ex-card[data-ei="${card.dataset.ei}"]`);
+  const marks = [];
+  for (const sel of sels) { const x = $view.querySelector(sel); if (x) marks.push([sel, x.getBoundingClientRect().top]); }
+  return marks.length ? marks : null;
+}
+function trKeepRestore(marks) {
+  for (const [sel, top] of marks) {
+    const x = $view.querySelector(sel);
+    if (!x || !x.getClientRects().length) continue;
+    const d = x.getBoundingClientRect().top - top;
+    if (Math.abs(d) >= 1) window.scrollBy(0, d);
+    return;
+  }
+}
+
 function render() {
+  const trKeep = current.view === 'training' && renderedView === 'training' && draft && window.scrollY > 0 ? trKeepMark() : null;
+  if (trKeep) { const a = document.activeElement; if (a && $view.contains(a) && isTypingField(a)) a.blur(); }
+  renderedView = current.view;
   if (typeof nutSync === 'function') nutSync();  // Ernährung: Erhaltungswoche im Deload, Minicut-Abschnitte (nutrition.js)
   const v = views[current.view];
   $title.textContent = typeof v.title === 'function' ? v.title(current.params) : v.title;
@@ -4821,6 +4943,7 @@ function render() {
   syncBackKey();
   syncTyping();  // Feld beim Neuzeichnen verschwunden (z. B. Seitenwechsel) -> Leiste wieder zeigen
   if (typeof tourCheck === 'function') tourCheck();  // Einführung beim ersten Öffnen (tour.js)
+  if (trKeep) trKeepRestore(trKeep);  // v505
 }
 
 // „Abbrechen“ oben rechts bei mehrstufigen Vorgängen: views[…].cancel = { ask, run } (oder Funktion der params,
@@ -4857,6 +4980,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
 });
 window.addEventListener('pageshow', syncTyping);
+// v506 (User 2026-12-21): iPhone: Nach dem Schließen der Tastatur bleiben die feste Leiste unten und die Kopfzeile manchmal
+// mitten auf der Seite hängen. Sobald die sichtbare Fläche wieder deutlich größer wird (Tastatur zu), Position neu setzen lassen.
+if (window.visualViewport) {
+  let vvH = window.visualViewport.height;
+  window.visualViewport.addEventListener('resize', () => {
+    const h = window.visualViewport.height, grew = h > vvH + 80;
+    vvH = h;
+    if (grew) requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
+  });
+}
 
 function syncBackKey() {
   if (skipPop) return;
@@ -6571,6 +6704,7 @@ function renderDay({ id }) {
              ? `<p class="auto-info">Wdh.: ${repRangeText(day, ex)} (Start bei ${repsFor(day, ex)}) | Muskelgruppe ohne Volumen-Vorgabe, Sätze von Hand</p>`
              : stepperRow('Wdh. pro Satz', 'reps', i, ex.reps)}`}
       ${exRangeHtml(day, ex, i)}
+      ${exLimitsHtml(day, ex, i)}
       ${feat('tr-tank-target') ? `<p class="hint kind-hint">Ziel im Tank diese Woche: <b>${weekRirText(kindOf(ex), groupOf(ex))}</b></p>` : ''}
       ${amrapRowHtml(ex, i)}
       ${bodyweightRow(ex, i)}
@@ -7623,6 +7757,15 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 506, date: '2026-12-21', items: [
+    ["Training: Die Pause steht jetzt oben in derselben Zeile wie „Übung 2 von 7“ und öffnet keine eigene Zeile mehr darunter. Die Kopfzeile bleibt dadurch immer gleich hoch, und beim Eintragen verschiebt sich die Seite nicht mehr. Außerdem richtet die App die Leisten oben und unten nach dem Schließen der Tastatur neu aus, damit sie auf dem iPhone nicht mitten auf der Seite hängen bleiben."],
+  ] },
+  { v: 505, date: '2026-12-21', items: [
+    ["Training: Wenn du einen Satz hinzufügst oder entfernst, eine Übung ein- oder ausklappst oder ein Gefühl wählst, bleibt die Stelle, die du gerade antippst, an ihrem Platz. Ist dabei noch die Tastatur offen, schließt die App sie vorher. Das soll verhindern, dass die Seite auf dem iPhone plötzlich weit nach unten springt."],
+  ] },
+  { v: 504, date: '2026-12-20', items: [
+    ["Neu im Plan: Bei jeder Übung kannst du unter „↕ Grenzen für Wiederholungen“ festlegen, wie viele Wiederholungen es nie weniger und nie mehr sein sollen, z. B. nie unter 8 und nie über 15. Dazwischen läuft alles wie gewohnt mit Steigerung und Ermüdung. Liegt der Bereich des Tages außerhalb, wird er in die Grenzen geschoben. Reicht die Kraft nicht für die untere Grenze, gibt es für diesen Satz weniger Gewicht.", 'day-reprange'],
+  ] },
   { v: 502, date: '2026-12-20', items: [
     ["Training: Die Seite springt beim Eintragen nicht mehr. Wenn die Pause startet, abläuft oder der Hinweis „Pause vorbei“ verschwindet, bleibt das Feld, in das du gerade einträgst, an seiner Stelle. Das betraf vor allem das iPhone."],
   ] },
@@ -8977,7 +9120,7 @@ function draftEntries(day) {
     // (Deload: Sätze der letzten Woche, werden dort halbiert)
     const fixedSets = auto.has(ex.id);
     const sets = fixedSets ? auto.get(ex.id) : setsForWeek(ex, draft.deload ? bw : setsWeek, bw, adapt);
-    const target = { sets, fixedSets, reps: repsFor(day, ex), repHi: repHiFor(day, ex), rir, rirText, max10: ex.max10, step: stepFor(ex), weights: weightsFor(ex.name), ...(ex.amrap ? { amrap: true } : {}), ...(schemeOn(ex) ? { topN: topNOf(ex) } : {}),
+    const target = { sets, fixedSets, reps: repsFor(day, ex), repHi: repHiFor(day, ex), ...limitsTarget(ex), rir, rirText, max10: ex.max10, step: stepFor(ex), weights: weightsFor(ex.name), ...(ex.amrap ? { amrap: true } : {}), ...(schemeOn(ex) ? { topN: topNOf(ex) } : {}),
       fat: draft.own ? 0 : preFatigue(nList, xi) };
     if (!draft.deload && !prog.load) target.hold = true;  // Gewicht/Wdh. vom letzten Mal halten
     if (adapt) target.noLoadUp = true;  // Diät/Minicut angepasst: Gewicht nicht steigern, höchstens 1 Wdh. mehr
@@ -10523,7 +10666,7 @@ const actions = {
     const week = draft.deload ? bw : draft.week || 1;
     const en = { name, added: true };
     setupEntry(en, {
-      sets, fixedSets: true, reps: repsFor(day, ex), repHi: repHiFor(day, ex),
+      sets, fixedSets: true, reps: repsFor(day, ex), repHi: repHiFor(day, ex), ...limitsTarget(ex),
       rir: rirFor(kindOf(ex), week, bw, groupOf(ex)), rirText: rirLabel(kindOf(ex), week, bw, groupOf(ex)),
       max10, step: stepFor(ex), weights: weightsFor(name),
     });
@@ -10714,7 +10857,9 @@ ${done ? 'Die eingetragenen Sätze dieser Übung gehen verloren. ' : ''}Im Plan 
     delete day.type;
     saveData(); render();
   },
-  'ex-rr': el => { const day = findDay(current.params.id), ex = day.exercises[+el.dataset.i]; ex.repRange = [...(repRangeFor(day, { ...ex, repRange: null }) || [ex.reps || 10, (ex.reps || 10) + 2])]; saveData(); render(); },
+  'ex-rr': el => { const day = findDay(current.params.id), ex = day.exercises[+el.dataset.i]; ex.repRange = [...(repRangeRaw(day, { ...ex, repRange: null }) || [ex.reps || 10, (ex.reps || 10) + 2])]; saveData(); render(); },
+  'ex-rl': el => { const ex = findDay(current.params.id).exercises[+el.dataset.i]; ex.repLimits = [null, null]; saveData(); render(); },  // v503
+  'ex-rl-off': el => { const ex = findDay(current.params.id).exercises[+el.dataset.i]; delete ex.repLimits; saveData(); render(); },
   'ex-rr-off': el => { const ex = findDay(current.params.id).exercises[+el.dataset.i]; delete ex.repRange; saveData(); render(); },
   'load-template': async () => {
     let replace = false;
@@ -11156,6 +11301,16 @@ const fields = {
       const other = el.parentElement && el.parentElement.querySelector(`[data-k="${o}"]`);
       if (other && other !== document.activeElement) other.value = obj.repRange[o];
     }
+    saveData();
+  },
+  'rl': el => {  // v503: Grenzen für Wiederholungen (leer = offen)
+    const day = findDay(current.params.id);
+    const ex = day && day.exercises[+el.dataset.i];
+    if (!ex || !Array.isArray(ex.repLimits)) return;
+    const k = +el.dataset.k, raw = el.value.trim(), v = parseNum(raw);
+    if (raw === '') ex.repLimits[k] = null;
+    else if (v >= 1 && v <= 50) ex.repLimits[k] = Math.round(v);
+    else return;
     saveData();
   },
   'voice-sel': el => { data.profile = { ...(data.profile || {}), voice: el.value }; saveData(); voiceSay([VOICE_SAMPLES[LANG === 'en' ? 'en' : 'de'][0]]); },  // v397
