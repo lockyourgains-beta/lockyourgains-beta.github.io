@@ -791,6 +791,7 @@ function renderNutBody() {
       ${d.flow === 'nutphase' ? nutStep(2, 3) : ''}
       <div class="wiz-q-head"><span class="wiz-q-icon" aria-hidden="true">📏</span><h2>Deine Angaben</h2></div>
       <p class="hint wiz-q-explain">Daraus schätzt die App deinen Kalorienbedarf. Die Daten bleiben nur auf deinem Handy.</p>
+      <p class="hint nut-small nut-health">⚕️ Die Werte sind Schätzungen für gesunde Erwachsene. Bei Essstörungen, in Schwangerschaft und Stillzeit oder bei Stoffwechselerkrankungen sprich sie bitte vorher mit Ärztin, Arzt oder Ernährungsfachkraft ab.</p>
       <div class="seg">${[['m', 'Mann'], ['f', 'Frau']].map(([k, l]) =>
         `<button class="${d.sex === k ? 'on' : ''}" data-action="nut-sex" data-k="${k}">${l}</button>`).join('')}</div>
       <label class="row"><span>Alter</span>${inp('age', 'Jahre', 'numeric')}</label>
@@ -1372,9 +1373,10 @@ function nutTrendCard(n, c) {
     : `Dein Durchschnittsgewicht ${off.weekly ? (() => { const sw = off.weekly.weeks === 4 ? 'vier' : 'zwei';
       return off.dir > 0 ? `steigt seit ${sw} Wochen` : off.dir < 0 ? `sinkt seit ${sw} Wochen` : `bleibt seit ${sw} Wochen gleich`; })() : off.dir > 0 ? 'steigt' : off.dir < 0 ? 'sinkt' : 'bleibt gleich'}, obwohl ${wish}.`;
   const detail = feat('nut-trend-detail');
-  const cmp = !detail ? '' : off.weekly ? `Wochenschnitt jetzt: <b>${fmtNum(round1(b.a))} kg</b>, vor ${b.weeks === 4 ? 'vier' : 'zwei'} Wochen ${fmtNum(round1(b.b))} kg (${nutSigned(round1(b.diff), 'kg')}). `
-    : `Ø der letzten ${NUT_CMP_N} Wiegungen: <b>${fmtNum(round1(b.a))} kg</b>, davor ${fmtNum(round1(b.b))} kg (${nutSigned(b.diff, 'kg')}). `;
-  const card = (text, end, d = 0) => `<div class="card nut-check off"><p><b>⚠️ ${what}</b></p><p class="hint nut-small">${cmp}${text}</p>${nutMoveNote(n, c, d)}${end}</div>`;
+  // v510: Vergleich und Vorschlag als eigene Textstücke (Übersetzung je Stück statt unzähliger Kombinationen)
+  const cmp = !detail ? '' : off.weekly ? `<span>Wochenschnitt jetzt: <b>${fmtNum(round1(b.a))} kg</b>, vor ${b.weeks === 4 ? 'vier' : 'zwei'} Wochen ${fmtNum(round1(b.b))} kg (${nutSigned(round1(b.diff), 'kg')}).</span> `
+    : `<span>Ø der letzten ${NUT_CMP_N} Wiegungen: <b>${fmtNum(round1(b.a))} kg</b>, davor ${fmtNum(round1(b.b))} kg (${nutSigned(b.diff, 'kg')}).</span> `;
+  const card = (text, end, d = 0) => `<div class="card nut-check off"><p><b>⚠️ ${what}</b></p><p class="hint nut-small">${cmp}${text ? `<span>${text}</span>` : ''}</p>${nutMoveNote(n, c, d)}${end}</div>`;
   const perDay = v => `täglich etwa <b>${Math.abs(v)} kcal ${v < 0 ? 'weniger' : 'mehr'}</b>`;
   const corr = off.corr;
   if (typeof nutPlanActive === 'function' && nutPlanActive()) {

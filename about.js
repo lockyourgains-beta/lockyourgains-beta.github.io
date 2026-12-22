@@ -169,12 +169,18 @@ function aboutRights() {
       © 2026 Alexander Hundt, alle Rechte vorbehalten. Du darfst die App für dein eigenes Training nutzen. Kopieren, Verändern,
       Weitergeben oder Veröffentlichen, auch in Teilen, ist ohne schriftliche Zustimmung nicht erlaubt.</p>
     <h3>Verwendete Daten und Software</h3>
-    <p><b>Bundeslebensmittelschlüssel (BLS) 4.0</b>: Durchschnittswerte für Lebensmittel, © Max Rubner-Institut.</p>
+    <p><b>Bundeslebensmittelschlüssel (BLS) 4.0</b>: <span>Durchschnittswerte für Lebensmittel.</span> <span>Quelle:</span>
+      <span data-i18n="no">Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0, Deutsche Nährstoffdatenbank, Karlsruhe,</span>
+      <a href="https://doi.org/10.25826/Data20251217-134202-0" target="_blank" rel="noopener" data-i18n="no">DOI 10.25826/Data20251217-134202-0</a>.</p>
     <p><b>Open Food Facts</b>: Produktdaten beim Barcode-Scan und bei der Produktsuche, unter der
       <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL)</a>,
       <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">openfoodfacts.org</a>.</p>
     <p><b>ZXing</b> (@zxing/library): Barcode-Erkennung, unter der
       <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
+    <p><b>MediaPipe</b> (Google): <span>Körpererkennung für die Technikkontrolle, läuft auf deinem Gerät, unter der</span>
+      <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener" data-i18n="no">Apache License 2.0</a>. <span>Der Lizenzhinweis liegt im Ordner ki.</span></p>
+    ${NATIVE.on ? `<p><b>Capacitor</b> (Ionic): <span>Grundlage der App für iPhone und Android, unter der</span>
+      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener"><span>MIT-Lizenz</span></a>.</p>` : ''}
     <p><b>Schriften</b> Barlow (© The Barlow Project Authors), IBM Plex Sans und IBM Plex Mono (© IBM Corp.), Schibsted Grotesk
       (© The Schibsted-Grotesk Project Authors), Arimo (© The Arimo Project Authors), Orbitron, Share Tech Mono, Alfa Slab One, Oswald,
       Chakra Petch, Michroma, Space Mono, Shippori Mincho, Black Ops One, Nunito und Cinzel (jeweils © die Autoren des Projekts), unter der

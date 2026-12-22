@@ -1055,10 +1055,14 @@ function renderWizProgApp() {
   const opt = (k, title, text) => `<button class="split-opt freq-opt ${cur === k ? 'on' : ''}" data-action="wiz-prog-pick" data-k="${k}"><b>${title}</b><small>${text}</small></button>`;
   return `<div class="card wiz-q">
       <div class="wiz-q-head"><span class="wiz-q-icon" aria-hidden="true">📈</span><h2>Wie soll sich dein Plan steigern?</h2></div>
-      <p class="hint wiz-q-explain">Die App arbeitet nach dem Prinzip des Progressive Overload: Von Woche zu Woche kommen Sätze dazu,
+      ${feat('tr-rir-input') ? `<p class="hint wiz-q-explain">Die App arbeitet nach dem Prinzip des Progressive Overload: Von Woche zu Woche kommen Sätze dazu,
         der Tank wird kleiner, und im Training schlägt sie dir passende Steigerungen bei Gewicht und Wiederholungen vor. Dazwischen
-        liegen leichte Deload-Wochen. Du kannst das später im Plan jederzeit umstellen.</p>
-      ${opt('mid', 'Normal (empfohlen)', 'Sätze und Tank genau so, wie die App sie für deine Erfahrung berechnet.')}
+        liegen leichte Deload-Wochen. Du kannst das später im Plan jederzeit umstellen.</p>`
+        // v509 (Gesamtsimulation): Einfach ohne Fachbegriffe wie „Tank“
+        : `<p class="hint wiz-q-explain">Die App steigert dich Schritt für Schritt: Von Woche zu Woche kommen Sätze dazu, und im Training
+        schlägt sie dir passende Steigerungen bei Gewicht und Wiederholungen vor. Dazwischen liegen leichte Deload-Wochen. Du kannst das
+        später im Plan jederzeit umstellen.</p>`}
+      ${opt('mid', 'Normal (empfohlen)', feat('tr-rir-input') ? 'Sätze und Tank genau so, wie die App sie für deine Erfahrung berechnet.' : 'Sätze und Anstrengung genau so, wie die App sie für deine Erfahrung berechnet.')}
       ${feat('wiz-style') ? opt('high', 'Mehr Volumen, mehr im Tank', 'Jede Muskelgruppe bekommt 20 % mehr Arbeitssätze, dafür bleibt in jedem Satz 0,5 Wdh. mehr im Tank. Das Training dauert etwas länger, bleibt aber in dem Zeitrahmen, den du gleich wählst.')
         + opt('low', 'Weniger Volumen, näher am Muskelversagen', 'Jede Muskelgruppe bekommt 20 % weniger Arbeitssätze, dafür bleibt in jedem Satz 0,5 Wdh. weniger im Tank, mindestens aber 0,5. Das Training geht schneller, ist aber anstrengender.') : ''}
       ${opt('own', 'Keine automatische Steigerung', 'Keine Zyklen, keine Deload-Wochen, keine Vorschläge. Im Training stehen deine Werte vom letzten Mal, du steigerst selbst, wenn du es für sinnvoll hältst.')}

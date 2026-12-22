@@ -22,8 +22,10 @@ const NATIVE = (() => {
 })();
 // v501: vorbereitete Store-Funktionen (store.js) – alle AUS. Einschalten beim Bau: python www_bauen.py --features scanner@android,health
 // („name“ = beide Systeme, „name@android“ / „name@ios“ = nur dort; siehe LIESMICH im Projekt lockyourgains-app)
-const NATIVE_FEATURES = { scanner: false, health: false, autoBackup: false, purchases: false };
-const NATIVE_FEAT_PLUGIN = { scanner: 'BarcodeScanner', health: 'Health', autoBackup: 'Filesystem', purchases: 'Purchases' };
+// v511: dazu reminder (Trainingserinnerung, Baustein LocalNotifications ist schon drin) und review (Bitte um Bewertung)
+const NATIVE_FEATURES = { scanner: false, health: false, autoBackup: false, purchases: false, reminder: false, review: false };
+const NATIVE_FEAT_PLUGIN = { scanner: 'BarcodeScanner', health: 'Health', autoBackup: 'Filesystem', purchases: 'Purchases',
+  reminder: 'LocalNotifications', review: 'InAppReview' };
 const nativeFeat = k => NATIVE.on
   && (NATIVE_FEATURES[k] === true || NATIVE.features.includes(k) || NATIVE.features.includes(k + '@' + NATIVE.platform))
   && !!NATIVE.plug(NATIVE_FEAT_PLUGIN[k]);

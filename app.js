@@ -1094,21 +1094,49 @@ const roundTo = (w, step, fn = Math.round) => round2(fn(w / step) * step);
 // Heimtraining: t.weights = vorhandene Gewichte (sortiert). Dann gibt es nur diese – liegt ein Vorschlag dazwischen,
 // gilt das leichtere (mit mehr Wdh., User-Regel 2026-11-04). Sonst das Raster in Schritten von t.step.
 function wUp(w, t) {
-  if (t.weights) { const x = t.weights.find(v => v > w + 1e-9); return x == null ? null : x; }
-  return round2(w + (t.step || 2.5));
+  // v509: abseits des Rasters (selbst eingetragen, z. B. 81 kg bei 2,5er-Stufen) auf die nächste Stufe darüber (82,5 statt 83,5)
+  const x = t.weights ? t.weights.find(v => v > w + 1e-9) : offGrid(w, t) ? roundTo(w, t.step || 2.5, Math.ceil) : round2(w + (t.step || 2.5));
+  if (x == null) return null;
+  // v507: Höchstgewicht der Übung (Gerät gibt nicht mehr her): darüber keine Stufe; liegt es zwischen zwei Stufen, ist es selbst die letzte
+  if (t.wMax != null && x > t.wMax + 1e-9) return w < t.wMax - 1e-9 ? t.wMax : null;
+  return x;
 }
 function wDown(w, t) {
   if (t.weights) { const x = [...t.weights].reverse().find(v => v < w - 1e-9); return x == null ? null : x; }
-  const d = round2(w - (t.step || 2.5));
+  // v509 (Gesamtsimulation): liegt w nicht auf dem Raster (Höchstgewicht zwischen zwei Stufen, z. B. 77 kg bei 2,5er-Stufen),
+  // geht es auf die nächste Stufe darunter (75) statt um eine Stufe zurück (74,5)
+  const d = offGrid(w, t) ? roundTo(w, t.step || 2.5, Math.floor) : round2(w - (t.step || 2.5));
   return d > 0 ? d : null;
 }
+// liegt w deutlich neben dem Raster (mehr als 1 % einer Stufe)? Kleine Rundungsreste (lb in kg) zählen nicht
+const offGrid = (w, t) => { const q = w / (t.step || 2.5); return Math.abs(q - Math.round(q)) > 0.01; };
 function wSnap(w, t, fn = Math.round) {
+  if (t.wMax != null) { const x = wSnapRaw(w, t, fn); return x > t.wMax ? t.wMax : x; }  // v507
+  return wSnapRaw(w, t, fn);
+}
+function wSnapRaw(w, t, fn) {
   const L = t.weights;
   if (!L || !L.length) return roundTo(w, t.step || 2.5, fn);
   if (fn === Math.ceil) { const x = L.find(v => v >= w - 1e-9); return x == null ? L[L.length - 1] : x; }
   const f = [...L].reverse().find(v => v <= w + 1e-9);
   return f == null ? L[0] : f;
 }
+// v507 (User 2026-12-21): Höchstgewicht je Übung, z. B. weil der Gewichtsblock nicht mehr hergibt (ex.wMax, gilt für die Übung
+// an allen Trainingstagen). Vorschläge gehen nie darüber; ist es erreicht, steigert die App über die Wdh. weiter (wie bei „Zu Hause“).
+function wMaxOf(ex) {
+  if (!ex) return null;
+  if (ex.wMax != null) return ex.wMax;
+  if (!ex.name || typeof data === 'undefined' || !data || !data.days) return null;
+  for (const d of data.days) for (const e of d.exercises || []) if (e.wMax != null && nameKey(e.name) === nameKey(ex.name)) return e.wMax;
+  return null;
+}
+// Vorschlag über dem Höchstgewicht: Höchstgewicht, Wdh. mit derselben Anstrengung umgerechnet (also mehr)
+function capW(p, t) {
+  if (!p || !t || t.wMax == null || p.weight == null || p.weight <= t.wMax + 1e-9) return p;
+  const reps = p.reps != null ? Math.max(p.reps, repsAtWeight(p.reps, t.rir || 0, p.weight, t.wMax)) : p.reps;
+  return { ...p, weight: t.wMax, reps };
+}
+
 // Plan „Zu Hause“: Gewichte der Übung aus der Ausrüstung (null = freies Raster)
 const homePlan = () => hasActivePlan() && activePlan().equip === 'home';
 const weightsFor = name => homePlan() ? homeWeights(name, data.home) : null;
@@ -1235,7 +1263,7 @@ function inRepLimits(p, t, up = false, keepWeight = false) {
   const lo = r[0] != null ? Math.max(r[0], minReps()) : null, hi = r[1] != null ? Math.max(r[1], lo || 1) : null;
   const tt = { step: 2.5, ...t };
   if (lo != null && p.reps < lo) {
-    if (p.weight == null) return t.bodyweight ? { ...p, reps: lo } : p;
+    if (p.weight == null) return { ...p, reps: lo };  // v510: auch ohne bekanntes Gewicht (erstes Training) nie unter die Grenze
     if (keepWeight) return p;
     const w = wSnap(p.weight * repFactor(lo + t.rir) / repFactor(p.reps + t.rir), tt, Math.floor);
     return { weight: Math.max(t.weights ? t.weights[0] : tt.step, w), reps: lo };
@@ -1391,6 +1419,7 @@ function recalcSets(ei, typing = false) {  // v420: typing = beim Eintippen, Hin
         reps: Math.min(p.reps, t.bodyweight && pl && pl.reps != null ? pl.reps : t.reps),
       };
     }
+    if (!s.manualWeight) p = capW(p, ttj);  // v507: Höchstgewicht
     p = inRepLimits(p, ttj, false, !!s.manualWeight);  // v503: Grenzen der Übung
     if (!first) { first = p; firstJ = j; firstLast = last; firstCap = cap0; firstReduced = reduced; firstFat = cap0 - cap + FATIGUE * (j - last); }
     const weight = p.weight != null ? fmtNum(p.weight) : s.weight;
@@ -2098,7 +2127,8 @@ function rangeInLimits(r, lim) {
   return a === r[0] && b === r[1] ? r : [a, b];
 }
 const repsInLimits = (n, lim) => n == null || !lim ? n : Math.min(lim[1] != null ? lim[1] : n, Math.max(lim[0] != null ? lim[0] : n, n));
-const limitsTarget = ex => repLimitsOf(ex) ? { repLimits: repLimitsOf(ex) } : {};
+const limitsTarget = ex => ({ ...(repLimitsOf(ex) ? { repLimits: repLimitsOf(ex) } : {}),
+  ...(wMaxOf(ex) != null && !isBodyweight(ex) ? { wMax: wMaxOf(ex) } : {}) });  // v507: Höchstgewicht
 // Hinweis im Training: welche Grenze gerade gilt
 function limitsNote(t) {
   const r = t.repLimits;
@@ -3219,7 +3249,7 @@ function nextPreview(en) {
     }
     const tI = tAt(t, iNext);
     p = atLeastMinReps(p, tI);
-    p = inRepLimits(p, tI, true);  // v503: Grenzen der Übung
+    p = inRepLimits(capW(p, tI), tI, true);  // v503: Grenzen der Übung, v507: Höchstgewicht
     if (p.weight != null && lastW[v] != null && p.weight > lastW[v]) {
       p = inRepLimits({ weight: lastW[v], reps: Math.max(minReps(), repsAtWeight(p.reps, tI.rir, p.weight, lastW[v])) }, tI);
     }
@@ -3577,7 +3607,7 @@ function proposeSet(en, i, v) {
     p = { weight: parseNum(b.weight), reps: parseNum(b.reps) };
   }
   if (!t.own) p = atLeastMinReps(p, t);  // eigener Plan: Wdh. bleiben, wie eingetragen
-  p = inRepLimits(p, t, true);  // v503: Grenzen der Übung (beim Start darf es dafür schwerer werden)
+  p = inRepLimits(capW(p, t), t, true);  // v503: Grenzen der Übung (beim Start darf es dafür schwerer werden), v507: Höchstgewicht
   return {
     set: {
       weight: p.weight != null ? fmtNum(p.weight) : '',
@@ -3636,9 +3666,9 @@ function notHeavierThanBefore(en, i, v, set) {
 
 // v503: Grenzen der Übung auf einen fertigen Satzvorschlag (Strings) anwenden, ohne schwerer zu werden
 function limitSet(set, t) {
-  if (!t.repLimits) return set;
+  if (!t.repLimits && t.wMax == null) return set;
   const w = parseNum(set.weight), r = parseNum(set.reps);
-  const q = inRepLimits({ weight: w, reps: r }, t);
+  const q = inRepLimits(capW({ weight: w, reps: r }, t), t);
   if (q.reps === r && q.weight === w) return set;
   return { ...set, reps: String(q.reps), ...(q.weight !== w && q.weight != null ? { weight: fmtNum(q.weight), baseWeight: q.weight } : {}) };
 }
@@ -4382,7 +4412,7 @@ function careCardsHtml() {
       <p class="care-ttl">🩹 Letztes Mal hat es gezwickt</p>${careWhat(c)}
       ${!has ? `<p class="hint"><span>${esc(c.ex)}</span> <span>steht heute nicht im Training.</span></p>` : ''}
       <p>${both ? 'Sollen heute Übungen schonender laufen?' : has ? 'Soll diese Übung heute schonender laufen?' : 'Sollen die Übungen dieser Muskelgruppe heute schonender laufen?'}</p>
-      <p class="hint">Schonender heißt: 30 % weniger Gewicht und langsame Ausführung.</p>
+      <p class="hint">Schonender heißt: 30 % weniger Gewicht und langsame Ausführung. Das passt nur das Training an und ist keine Behandlung. Halten die Beschwerden an, lass sie ärztlich abklären.</p>
       ${both || !has ? `<p class="hint">${both ? 'Ganze Muskelgruppe heute:' : 'Betrifft heute:'} ${grp.map(en => `<span>${esc(en.name)}</span>`).join(', ')}</p>` : ''}
       ${both ? `<div class="care-btns">${btn('yes', 'ex', 'Ja, nur diese Übung', ' primary')}${btn('yes', 'group', 'Ja, ganze Muskelgruppe', ' primary')}${btn('no', '', 'Nein, normal')}</div>`
         : `<div class="row">${btn('no', '', 'Nein, normal')}${btn('yes', has ? 'ex' : 'group', 'Ja, schonender', ' primary')}</div>`}
@@ -5411,7 +5441,8 @@ function startHintCard() {
 function renderStart() {
   const hint = startHintCard();
   let h = (typeof sportSwitch === 'function' ? sportSwitch('kraft') : '')  // v224 Beta-Entwurf: Kraft | Hyrox
-    + greeting() + moveCard();  // v217: Umzugshilfe (alte Adresse); v240: Beta-Hinweis steht in den Optionen
+    + greeting() + moveCard()  // v217: Umzugshilfe (alte Adresse); v240: Beta-Hinweis steht in den Optionen
+    + (typeof storeMoveCard === 'function' ? storeMoveCard() : '');  // v511: Umzug in die Store-App (vorbereitet, aus)
   const caliUp = typeof caliUpCards === 'function' ? caliUpCards() : '';  // v225: Calisthenics – nächste Stufe? (nur nach Rückfrage)
   if (draft) {
     h += `<div class="card highlight">
@@ -5476,7 +5507,7 @@ function renderStart() {
       <button class="btn primary first-go-btn" data-action="start-day" data-id="${nextDay.id}">▶ Erstes Training starten</button>
     </div>`;
   h += restBreakCard() + cycleCard(ci) + caliUp + (typeof hxTaperCard === 'function' ? hxTaperCard(ci) : '') + hint
-    + (typeof reviewStartCard === 'function' ? reviewStartCard() : '') + hintsCard();
+    + (typeof reviewStartCard === 'function' ? reviewStartCard() : '') + (typeof wrapStartCard === 'function' ? wrapStartCard() : '') + hintsCard();
   h += `<h2 class="start-days-h">Trainingstage <small class="hint">| ${esc(activePlan().name)}</small></h2>`
     // v246 (User 2026-11-14): „Wenig Zeit?“ hängt direkt am nächsten Trainingstag (ohne nächsten Tag wie bisher unten)
     // v272 (User 2026-11-14): Reihenfolge der Tage auch hier dauerhaft ändern (wie im Plan-Reiter, planDayOrderHtml)
@@ -5613,6 +5644,7 @@ function renderTraining() {
     ? `<p class="sub">${fmtDate(draft.date, true)}<br>Trag nach jedem Satz ein, was du geschafft hast${feat('tr-rir-input')
       ? ' und wie viele Wdh. noch im Tank waren' : ' und tippe an, wie er sich angefühlt hat'}. Damit gilt der Satz als erledigt.</p>`
     : `<p class="sub">${fmtDate(draft.date, true)}</p>` + entryHelpHtml() + prefatHelpHtml();
+  h += setnoHelpHtml();  // v508: stand bis dahin als Hinweis am Ende der Seite
   // v416 (User 2026-11-30): kein Progressions-Knopf mehr im Training; Steigerung an/aus gibt es nur noch im Plan
 
   // Reihenfolge nur für dieses Training ändern (der Plan bleibt, wie er ist)
@@ -5838,12 +5870,16 @@ function renderTraining() {
   });
   if (feat('tr-add')) h += draft.adding ? renderAddExercise()
     : '<button class="btn center" data-action="add-open">+ Übung hinzufügen</button>';
-  h += `${feat('tr-variants') ? '<p class="hint">Satznummer antippen: Ausführung wechseln (normal → mit Pause → langsam → Reduktion → Myo). Jede Ausführung wird nur mit gleich ausgeführten Sätzen verglichen.</p>' : ''}
-    <button class="btn primary" data-action="tr-save">Training speichern</button>
+  h += `<button class="btn primary" data-action="tr-save">Training speichern</button>
     <div class="spacer"></div>
     <button class="btn danger" data-action="tr-cancel">Training verwerfen</button>`;
   return h;
 }
+
+// v508 (User 2026-12-21): Erklärung zur Satznummer oben im Training statt am Ende, eingeklappt (bleibt im Training offen, wenn aufgeklappt)
+let setnoHelpOpen = false;
+const setnoHelpHtml = () => feat('tr-variants') ? `<details class="tech-info setno-help"${setnoHelpOpen ? ' open' : ''}><summary data-action="setno-help">ⓘ Satznummer antippen: Was passiert?</summary>
+    <p>Mit jedem Antippen wechselt die Ausführung dieses Satzes: normal → mit Pause → langsam → Reduktion → Myo. Jede Ausführung wird nur mit gleich ausgeführten Sätzen verglichen.</p></details>` : '';
 
 // Erklärung oben im Training (User-Wunsch 2026-11-09): offen, bis „Verstanden“ (profile.entryHelpKnown), danach aufklappbar
 let entryHelpOpen = false;
@@ -6553,6 +6589,14 @@ const pexStepOpt = (ex, i) => ({ k: 'step', label: 'Steigerung', set: stepOwn(ex
     `<button class="vchip ${sameStep(stepFor(ex), v) ? 'on' : ''}" data-action="set-step" data-i="${i}" data-v="${v}">${fmtNum(v)} kg</button>`).join('')}
     </div>` });
 
+// v507: Höchstgewicht als Kachel neben „Steigerung“
+const pexWMaxOpt = (ex, i) => ({ k: 'wmax', label: 'Höchstgewicht', set: wMaxOf(ex) != null,
+  val: wMaxOf(ex) != null ? `${fmtNum(wMaxOf(ex))} kg` : 'Keins',
+  html: `<label class="row"><span>Höchstens<br><small class="hint">z. B. schwerste Platte am Gerät</small></span>
+      <input class="inp kg" type="text" inputmode="decimal" autocomplete="off" data-field="ex-wmax" data-i="${i}" placeholder="kg"
+        value="${wMaxOf(ex) != null ? fmtNum(wMaxOf(ex)) : ''}"></label>
+    <p class="hint kind-hint">Gilt für diese Übung an allen Trainingstagen. Die App schlägt nie mehr Gewicht vor. Ist es erreicht, steigert sie über die Wiederholungen weiter. Leer lassen, wenn es keine Grenze gibt.</p>` });
+
 // Übung im Trainingstag eines eigenen Plans: nur Sätze × Wdh., Startgewicht und Ausführung
 function ownExerciseCard(ex, i) {
   return `<div class="card pex">
@@ -6718,7 +6762,8 @@ function renderDay({ id }) {
         feat('tr-variants') && pexExecOpt(ex, i, isAuto ? Math.max(...autoWeeks.map(m => m.get(ex.id) || 0)) : setsMaxOf(ex)),
         feat('tr-variants') && ex.name.trim() && pexTechOpt(ex, i),
         feat('tr-topset') && ex.name.trim() && !isBodyweight(ex) && pexSchemeOpt(ex, i),
-        !isBodyweight(ex) && feat('tr-max') && feat('tr-step') && pexStepOpt(ex, i)])}` : ''}
+        !isBodyweight(ex) && feat('tr-max') && feat('tr-step') && pexStepOpt(ex, i),
+        !isBodyweight(ex) && feat('tr-max') && feat('tr-step') && ex.name.trim() && pexWMaxOpt(ex, i)])}` : ''}
     </div>`;
     if (pr && pr.role === 'B') h += '</div>';
   });
@@ -6809,6 +6854,7 @@ function renderHistory() {
   h += `<h2>${MONTHS_DE[m - 1]}: ${inMonth.length} Training${inMonth.length === 1 ? '' : 's'}${cdMonth.length ? ` | ${cdMonth.length}× Cardio` : ''}${ygMonth.length ? ` | ${ygMonth.length}× Yoga` : ''}${mbMonth.length ? ` | ${mbMonth.length}× Mobility` : ''}</h2>`;
   h += inMonth.length ? inMonth.map(sessionBtn).join('') : '<p class="hint">In diesem Monat keine Trainings.</p>';
   h += `<h2>Cardio, Yoga und Mobility</h2>${cardio}`;
+  h += typeof wrapHistoryHtml === 'function' ? wrapHistoryHtml() : '';  // v509: Jahresrückblick (wrapped.js)
   h += typeof reviewHistoryHtml === 'function' ? reviewHistoryHtml() : '';  // Zyklus-Rückblicke (charts.js)
   h += complaintsHistBtn();  // Beschwerden-Verlauf (v208)
   // die Übungsliste steht seit v203 im Bereich „Übungen“ (charts.js, histExListHtml)
@@ -7698,12 +7744,12 @@ const SIZES = { '': 'Normal', l: 'Groß', xl: 'Sehr groß' };
 const OPT_SECS = {
   look: { icon: '🎨', title: 'Aussehen', render: () => appearanceCard(),
     sub: () => { const p = data.profile || {}; return lookSpecial() ? LOOKS[currentLook()] : [LOOKS[currentLook()], PROFILE_COLORS[profileColor()].label, THEME_MODES[p.theme || '']].join(' | '); } },
-  train: { icon: '🏋️', title: 'Training', render: () => trViewCard() + motivCard() + restCard() + platesCard() + (feat('cycle-adjust') ? cycleModeCard() : '') + explainCard() + hintOffCard(),
+  train: { icon: '🏋️', title: 'Training', render: () => trViewCard() + motivCard() + restCard() + (typeof remCard === 'function' ? remCard() : '') + platesCard() + (feat('cycle-adjust') ? cycleModeCard() : '') + explainCard() + hintOffCard(),
     sub: () => `Motivation ${MOTIV_OPTS[motivMode()][1].toLowerCase()} | Pausen-Timer ${restCfg().off ? 'aus' : 'an'} | Langhantel ${barKg()} kg` },
   me: { icon: '👤', title: 'Profil & Ernährung', render: () => profileCard() + (typeof nutHintsCard === 'function' ? nutHintsCard() : '') + (typeof mealCfgCard === 'function' ? mealCfgCard() : '') + (typeof mcOptionsCard === 'function' ? mcOptionsCard() : ''),
     sub: () => [(data.profile || {}).name || 'Name, Geschlecht', 'Hinweise zur Ernährung', typeof mealOn === 'function' && mealOn() ? 'Mahlzeiten' : '', typeof mcAvailable === 'function' && mcAvailable() ? 'Zykluskalender' : ''].filter(Boolean).join(' | ') },
   data: { icon: '💾', title: 'Deine Daten', render: () => dataSecHtml(),
-    sub: () => `${data.sessions.length} Trainings | ${data.lastExport ? `letzte Sicherung vor ${daysSinceISO(data.lastExport)} Tag${daysSinceISO(data.lastExport) === 1 ? '' : 'en'}` : 'noch nie gesichert'}`,
+    sub: () => `${data.sessions.length} Trainings | ${data.lastExport ? (daysSinceISO(data.lastExport) <= 0 ? 'heute gesichert' : `letzte Sicherung vor ${daysSinceISO(data.lastExport)} Tag${daysSinceISO(data.lastExport) === 1 ? '' : 'en'}`) : 'noch nie gesichert'}`,
     warn: () => backupDue() && data.sessions.length >= 2 },
   info: { icon: 'ℹ️', title: 'Hilfe & Info', render: () => infoSecHtml(),
     sub: () => { const n = errLoad().length; return `Feedback | Einführungen | Was ist neu | Fehlerprotokoll${n ? ` (${n})` : ''} | Über die App`; } },
@@ -7715,7 +7761,7 @@ function renderData() {
 }
 views.opt = { title: p => (OPT_SECS[p.sec] || { title: 'Optionen' }).title, tab: 'data', back: 'data',
   render: p => OPT_SECS[p.sec] ? OPT_SECS[p.sec].render() : '<p class="hint">Bereich nicht gefunden.</p>',
-  after: () => { showAppVersion(); storageInfoFill(); persistFill(); } };
+  after: () => { showAppVersion(); storageInfoFill(); persistFill(); if (typeof remPermFill === 'function') remPermFill(); } };
 function infoSecHtml() {
   const mail = typeof LEGAL !== 'undefined' && LEGAL.email;
   // v436 (User 2026-12-01): nur noch ein Feedback-Knopf, im Stil der früheren Karte unter „Über die App“
@@ -7757,6 +7803,26 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 512, date: '2026-12-22', items: [] },  // v512: Optionen „heute gesichert“ statt „vor 0 Tagen“, englisch „1Y“ im Verlaufsgraphen + Untertitel „last backup“ übersetzt
+  { v: 511, date: '2026-12-22', items: [] },  // v511 (User 2026-12-22): Store-Vorbereitung, auf Wunsch ohne Hinweis unter „Was ist neu“
+  { v: 510, date: '2026-12-22', items: [
+    ["Höchstgewicht: Liegt es zwischen zwei Gewichtsstufen (z. B. 16,25 kg bei 2,5-kg-Schritten), schlägt die App darunter jetzt die nächste echte Stufe vor, also 15 kg statt 13,75 kg.", 'tr-step'],
+    ["Grenzen für Wiederholungen gelten jetzt auch im allerersten Training einer Übung, wenn die App dein Gewicht noch nicht kennt.", 'tr-step'],
+    ["Jahresrückblick: Reduktionssätze zählen beim bewegten Gewicht jetzt mit, genau wie im Verlauf."],
+    ["Einrichtung im Modus Einfach: Die Erklärung, wie die App dich steigert, kommt jetzt ohne Fachbegriffe aus.", '!tr-rir-input'],
+    ["Sicherung: Beim Wiederherstellen bleibt jetzt auch erhalten, dass du den Jahresrückblick ausgeblendet hast."],
+    ["Englisch: Die Hinweise zur Gewichtsentwicklung in der Ernährung sind jetzt vollständig übersetzt."],
+    ["Übernahme aus Health per Kurzbefehl: Kalorien werden jetzt auch unter den englischen Namen „Calories“ oder „Energy“ erkannt."],
+  ] },
+  { v: 509, date: '2026-12-22', items: [
+    ["Neu: Dein Jahresrückblick. Bildschirmfüllend Karte für Karte: Trainings, Zeit, bewegtes Gewicht, deine Nummer 1, größte Fortschritte, Bestleistungen, Lieblingsmuskel, stärkster Monat, deine Trainingszeit, längste Serie und dein Trainingstyp. Rechts tippen geht weiter, links zurück, gedrückt halten hält an. Am Ende kannst du alles als Bild teilen. Im Dezember und Januar steht er auf der Startseite, im Verlauf jederzeit."],
+  ] },
+  { v: 508, date: '2026-12-21', items: [
+    ["Training: Die Erklärung, was beim Antippen der Satznummer passiert, steht jetzt oben statt am Ende der Seite und ist eingeklappt. Antippen klappt sie auf.", 'tr-variants'],
+  ] },
+  { v: 507, date: '2026-12-21', items: [
+    ["Neu im Plan: Höchstgewicht je Übung. Gibt der Gewichtsblock an einem Gerät nicht mehr her, trägst du bei der Übung unter „Höchstgewicht“ das schwerste Gewicht ein. Die App schlägt nie mehr vor und steigert danach über die Wiederholungen weiter. Zusammen mit „nie über …“ bei den Grenzen für Wiederholungen bleibt es auch dabei in deinem Bereich.", 'tr-step'],
+  ] },
   { v: 506, date: '2026-12-21', items: [
     ["Training: Die Pause steht jetzt oben in derselben Zeile wie „Übung 2 von 7“ und öffnet keine eigene Zeile mehr darunter. Die Kopfzeile bleibt dadurch immer gleich hoch, und beim Eintragen verschiebt sich die Seite nicht mehr. Außerdem richtet die App die Leisten oben und unten nach dem Schließen der Tastatur neu aus, damit sie auf dem iPhone nicht mitten auf der Seite hängen bleiben."],
   ] },
@@ -9725,6 +9791,7 @@ function saveTraining() {
   saveData();
   draft = null;
   saveDraft();
+  if (typeof nativeAfterTraining === 'function') nativeAfterTraining();  // v511: Store-App: Erinnerungen neu planen, ggf. Bitte um Bewertung
   toast('Training gespeichert ✔');
   // v474 (User 2026-12-04): letztes reguläres Training des Zyklus -> gleich der Zyklus-Rückblick (einmal; die Startseiten-Karte entfällt dann)
   const rv = typeof reviewDueAfter === 'function' ? reviewDueAfter(session) : null;
@@ -9856,8 +9923,9 @@ function importData(file) {
       // gesehene Version, ausgeblendete Hinweise und die Kennzeichen der einmaligen Umstellungen (sonst laufen sie erneut)
       exKinds: d.exKinds && typeof d.exKinds === 'object' && !Array.isArray(d.exKinds) ? d.exKinds : {},
       mealCfg: d.mealCfg && typeof d.mealCfg === 'object' ? d.mealCfg : undefined,
-      seenV: d.seenV, reviewHidden: d.reviewHidden, holdHintSeen: d.holdHintSeen, foldHintSeen: d.foldHintSeen, moveHintSeen: d.moveHintSeen,
-      lookV: d.lookV, lookV2: d.lookV2, unitV: d.unitV, renamedInt: d.renamedInt,
+      seenV: d.seenV, reviewHidden: d.reviewHidden, wrapHidden: d.wrapHidden, holdHintSeen: d.holdHintSeen, foldHintSeen: d.foldHintSeen, moveHintSeen: d.moveHintSeen,
+      lookV: d.lookV, lookV2: d.lookV2, unitV: d.unitV, renamedInt: d.renamedInt, hackKindFix2: d.hackKindFix2,  // v509: Marke der Umstellung v496/v497
+      reminder: d.reminder && typeof d.reminder === 'object' ? d.reminder : undefined, storeMoveSnooze: d.storeMoveSnooze,  // v511
       measures: Array.isArray(d.measures) ? d.measures : [],
       painLog: Array.isArray(d.painLog) ? d.painLog : [],
       photoCfg: d.photoCfg && typeof d.photoCfg === 'object' ? d.photoCfg : undefined,  // nur Einstellungen – Fotos selbst haben eine eigene Sicherung
@@ -11376,6 +11444,14 @@ const fields = {
     findDay(current.params.id).exercises[el.dataset.i].startWeight = parseNum(el.value);
     saveData();
   },
+  'ex-wmax': el => {  // v507: Höchstgewicht, gilt für alle Trainingstage mit dieser Übung
+    const ex = findDay(current.params.id).exercises[el.dataset.i];
+    if (!ex) return;
+    const raw = el.value.trim(), v = parseNum(raw);
+    if (raw !== '' && !(v > 0)) return;
+    for (const d of data.days) for (const e of d.exercises || []) if (e === ex || nameKey(e.name) === nameKey(ex.name)) { if (raw === '') delete e.wMax; else e.wMax = v; }
+    saveData();
+  },
   'ex-max': el => {
     const ex = findDay(current.params.id).exercises[el.dataset.i];
     ex.max10 = parseNum(el.value);
@@ -12322,6 +12398,7 @@ function welcomeHtml() {
         <li>Am Anfang erklärt dir die App alles ausführlich. Damit die Seiten danach übersichtlich bleiben, klappen die Erklärungen
           nach dem zweiten Lesen zu „? Erklärung“ zusammen. Ein Tipp darauf holt sie jederzeit zurück.</li>
       </ul>
+      <p class="hint welcome-note">${APP_NAME} ist für gesunde Erwachsene gedacht und ersetzt keine ärztliche Beratung.</p>
       <details class="welcome-health"><summary>⚕️ Wichtig: Gesundheitshinweis</summary>${typeof healthListHtml === 'function' ? healthListHtml() : ''}</details>`
       : `<h2 id="welcome-title">Etwas persönlicher</h2>
       <p>Verrate der App kurz, wie du heißt, dann kann sie dich persönlich ansprechen und sich etwas mehr auf dich einstellen.</p>`}
@@ -12994,6 +13071,7 @@ actions['care-fb'] = el => {
 };
 
 // v417: Übungen im Training ein- und aufklappen, alle auf einmal (Menü ⋯), Voreinstellung (Optionen; v418 auch Menü ⋯)
+actions['setno-help'] = el => { const d = el.closest('details'); setnoHelpOpen = !(d && d.open); };  // v508
 actions['ex-fold'] = el => {
   const en = draft && draft.entries[+el.dataset.ei];
   if (!en) return;

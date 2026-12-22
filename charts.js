@@ -730,7 +730,7 @@ function rangeRow() {
   return `<div class="range">
       <button class="icon-btn" data-action="chart-shift" data-dir="-1" aria-label="Früher">‹</button>
       ${RANGES.map(([label, days]) => `<button class="chip ${chartState.range === days ? 'on' : ''}"
-        data-action="chart-range" data-days="${days}">${label}</button>`).join('')}
+        data-action="chart-range" data-days="${days}">${label === '1J' && typeof LANG !== 'undefined' && LANG === 'en' ? '1Y' : label}</button>`).join('')}
       <button class="icon-btn" data-action="chart-shift" data-dir="1" aria-label="Später">›</button>
     </div>
     <p class="span" id="chart-span"></p>`;
@@ -862,7 +862,7 @@ function parseHealthText(text) {
     return n != null && n >= 0 ? Math.round(n) : null;
   };
   const intake = {
-    kcal: amount(/(?:kalorien|nahrungsenergie|energie)\D{0,6}([\d.,]+)/i),
+    kcal: amount(/(?:kalorien|nahrungsenergie|energie|calories|energy)\D{0,6}([\d.,]+)/i),
     p: amount(/(?:eiwei(?:ß|ss)|protein)\D{0,6}([\d.,]+)/i),
     c: amount(/(?:kohlenhydrate|carbs)\D{0,6}([\d.,]+)/i),
     f: amount(/(?:fett|fat)\D{0,6}([\d.,]+)/i),
