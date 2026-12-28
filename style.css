@@ -5502,5 +5502,20 @@ html.yw-open, html.yw-open body { overflow: hidden; }
 .wrap-card .hint, .wrap-card .wrap-kicker { color: rgba(255, 255, 255, .88); }
 .wrap-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .wrap-title { margin: 0 0 4px; font-size: 26px; font-weight: 900; color: #fff; }
-.wrap-card .btn.primary { background: #fff; color: #2a1a5e; border-color: #fff; }
-.wrap-card .btn.link { color: rgba(255, 255, 255, .85); }
+/* v513: .card.wrap-card statt .wrap-card, sonst gewinnt im Stil „Standard“ :root:not([data-look]) .btn.primary (Akzentfarbe, dunkle Schrift) */
+.card.wrap-card .btn.primary { background: #fff; color: #2a1a5e; border-color: #fff; box-shadow: none; }
+/* Ausblenden: .card .btn:not(…) (Z. 251) und die Rahmen der Stile plain/log/bw sind spezifischer -> !important */
+.card.wrap-card .btn.link { background: none !important; box-shadow: none !important; border: 0 !important; color: rgba(255, 255, 255, .85); }
+
+/* v515: 3D-Animation der Übung (fig3d in app.js) */
+.lib-fig.fig3d { padding: 8px 10px 10px; }
+.fig3d-stage { position: relative; height: min(92vw, 380px); }
+.fig3d-cv { display: block; width: 100%; height: 100%; touch-action: none; }
+.fig3d-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--muted, var(--text)); font-size: 14px; }
+.fig3d-forms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fig3d-forms .vchip { font-size: 13px; }
+.fig3d-forms .fig3d-bad::before { content: '✗ '; }
+.fig3d-forms .fig3d-bad.on::before { content: '✗ '; }
+.fig3d-forms .fig3d-bad.on { background: #d93d42; color: #fff; }
+.fig3d-thumb { display: block; width: 100%; height: auto; aspect-ratio: 220 / 180; object-fit: contain; }
+.fig3d-leer { display: block; width: 100%; aspect-ratio: 220 / 180; }  /* Übung ohne passende Animation: leere Kachel */

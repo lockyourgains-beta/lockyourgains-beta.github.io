@@ -4,7 +4,10 @@
 // Wichtig: immer direkt vom Server laden (cache: 'reload' / 'no-cache'), nicht aus dem Browser-Zwischenspeicher –
 // GitHub Pages erlaubt dort 10 Minuten, sonst landen kurz nach einem Update noch alte Dateien im neuen Cache.
 
-const CACHE = 'trainingsapp-v512';
+const CACHE = 'trainingsapp-v515';
+// v515: 3D-Animationen (Ordner 3d/) in einem eigenen Cache, der Updates überdauert. Die Dateien ändern sich nicht;
+// nur wenn das 3D-Paket neu gebaut wird, CACHE_3D hochzählen (dann wird alles neu geladen).
+const CACHE_3D = 'lyg-3d-1';
 const FILES = [
   './',
   './index.html',
@@ -90,7 +93,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== CACHE_3D).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -98,6 +101,16 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes('/3d/')) {  // v515: erst Cache, sonst einmal laden und behalten
+    event.respondWith(caches.open(CACHE_3D).then(async cache => {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) cache.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
 
   event.respondWith(
     caches.open(CACHE).then(async cache => {

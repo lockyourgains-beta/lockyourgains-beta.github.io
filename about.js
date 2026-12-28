@@ -179,6 +179,11 @@ function aboutRights() {
       <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
     <p><b>MediaPipe</b> (Google): <span>Körpererkennung für die Technikkontrolle, läuft auf deinem Gerät, unter der</span>
       <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener" data-i18n="no">Apache License 2.0</a>. <span>Der Lizenzhinweis liegt im Ordner ki.</span></p>
+    <p><b>3D-Übungsanimationen</b>: <span>Bewegungen, Körper und Geräte</span> <span data-i18n="no">© 2026 Mustafa Cihat Aykaş, © 2026 devteamdrew,</span>
+      <span>unter der</span> <a href="https://opensource.org/license/mit" target="_blank" rel="noopener"><span>MIT-Lizenz</span></a>.
+      <span>Kleidung und Körperform haben wir angepasst. Die Lizenztexte liegen im Ordner 3d.</span></p>
+    <p><b>three.js</b> <span>und</span> <b>fflate</b>: <span>Darstellung und Entpacken der 3D-Animationen, unter der</span>
+      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener"><span>MIT-Lizenz</span></a>.</p>
     ${NATIVE.on ? `<p><b>Capacitor</b> (Ionic): <span>Grundlage der App für iPhone und Android, unter der</span>
       <a href="https://opensource.org/license/mit" target="_blank" rel="noopener"><span>MIT-Lizenz</span></a>.</p>` : ''}
     <p><b>Schriften</b> Barlow (© The Barlow Project Authors), IBM Plex Sans und IBM Plex Mono (© IBM Corp.), Schibsted Grotesk

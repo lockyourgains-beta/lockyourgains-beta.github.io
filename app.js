@@ -4973,6 +4973,7 @@ function render() {
   syncBackKey();
   syncTyping();  // Feld beim Neuzeichnen verschwunden (z. B. Seitenwechsel) -> Leiste wieder zeigen
   if (typeof tourCheck === 'function') tourCheck();  // Einführung beim ersten Öffnen (tour.js)
+  if (fig3d.player) setTimeout(fig3dMount, 0);  // v515: 3D-Figur anhalten, wenn die Übungsseite verlassen wurde
   if (trKeep) trKeepRestore(trKeep);  // v505
 }
 
@@ -5693,7 +5694,7 @@ function renderTraining() {
       if (pr && pr.role === 'B') h += '</div>';
       return;
     }
-    const xfMini = exFigHtml(en.name), mini = xfMini ? `<span class="exfig-mini" aria-hidden="true">${xfMini}</span>` : '';  // v393
+    const xfMini = fig3dThumbHtml(en.name) || (fig3dOhne(en.name) ? '' : exFigHtml(en.name)), mini = xfMini ? `<span class="exfig-mini" aria-hidden="true">${xfMini}</span>` : '';  // v393, v515: 3D-Standbild
     h += `<section class="card ex-card tint-${ei % 4}${pr ? ' ss-card' : ''}${swipe && ei === cur && draft.slide ? ` slide-${draft.slide}` : ''}" data-ei="${ei}"${vis(ei) ? '' : ' hidden'}>
       <div class="ex-head">
         <h2>${pr ? `<span class="ss-badge" aria-label="Übung ${pr.role} im Supersatz">${pr.role}</span>` : ''}${!swipe ? (nm => `<span class="lib-link ex-name-fold" role="button" tabindex="0" data-action="ex-fold" data-ei="${ei}" aria-expanded="true">${mini ? `${mini}<span class="exfig-ttl">${nm}</span>` : nm}</span>`)(  // v419: Name antippen = einklappen, „i“ = Ausführung
@@ -6906,7 +6907,7 @@ const libOpenGroups = new Set();  // aufgeklappte Muskelgruppen
 function libRow(name) {
   const kind = KINDS[kindOf({ name })];
   return `<button class="btn nav lib-row" data-action="lib-open" data-name="${esc(name)}">
-    <span class="lib-thumb">${exFigHtml(name) || libFigure(name, false) || '<span class="lib-own" aria-hidden="true">★</span>'}</span>
+    <span class="lib-thumb">${fig3dThumbHtml(name) || (fig3dOhne(name) ? '<span class="fig3d-leer" aria-hidden="true"></span>' : exFigHtml(name) || libFigure(name, false) || '<span class="lib-own" aria-hidden="true">★</span>')}</span>
     <span class="lib-txt">${esc(name)}<small>${kind}${(pf => pf ? ` | <span class="prof-txt prof-${pf.p}">${EX_PROF_LABEL[pf.p]}</span>` : '')(typeof exProfile === 'function' && exProfile(name))}</small></span></button>`;
 }
 
@@ -6988,12 +6989,106 @@ function exFigHtml(name, u = null) {
 const figAnimSpecOf = name => { const a = typeof exFigAnimSpec === 'function' && exFigArgs(name); return a ? exFigAnimSpec(a.key) : null; };
 const figAnimPaused = () => { const v = data.profile && data.profile.figAnim; return v === 'off' || (v !== 'on' && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches); };
 function figCardHtml(name, fallback) {
+  const id3 = fig3dOk() && fig3dId(name);
+  if (id3) return fig3dCardHtml(id3);  // v515: 3D-Animation statt Zeichnung
+  if (fig3dOk() && fig3dOhne(name)) return '';  // v515: keine passende Animation -> nur Text, keine Zeichnung
   const svg = exFigHtml(name), spec = svg && figAnimSpecOf(name);
   if (!spec) return `<div class="card lib-fig">${svg || fallback}</div>`;
   setTimeout(figAnimStart, 0);
   return `<div class="card lib-fig fig-anim" data-fig-anim="${esc(name)}">${svg}
       <button class="fig-play" data-action="fig-anim" aria-label="${figAnimPaused() ? 'Bewegung abspielen' : 'Bewegung anhalten'}">${figAnimPaused() ? '▶' : '❚❚'}</button></div>`;
 }
+/* v515 (User 2026-12-28): 3D-Animationen für alle Kraftübungen, einheitlich (keine Mischung mit Zeichnungen). Daten in 3d/
+   (talktofit-3d-exercises, MIT, Kleidung und Form angepasst; erzeugt mit probe-3d/werk/app3d_bauen.py), Zuordnung Name -> Animation
+   in fig3d.js, der Player fig3d-player.js wird erst auf der Übungsseite nachgeladen. Ein Player für die ganze App: die Leinwand
+   wandert nach jedem render() in die neue Karte, neu geladen wird nur bei Wechsel von Übung oder Figur (Profil: Mann/Frau).
+   Fehler-Varianten als Knöpfe unter der Figur. Ohne WebGL bleibt die Zeichnung. */
+const fig3dId = name => {
+  if (typeof FIG3D === 'undefined' || !name) return null;
+  const c = customExercise(name), n = c ? c.like : name, e = n && libEntry(n);
+  return (n && FIG3D[n]) || (e && FIG3D[e.name]) || null;
+};
+// v515 (User 2026-12-28): Übungen ohne passende 3D-Animation zeigen gar keine Figur (nur Text), damit nichts gemischt wird
+const fig3dOhne = name => {
+  if (typeof FIG3D_OHNE === 'undefined' || !name) return false;
+  const c = customExercise(name), n = c ? c.like : name, e = n && libEntry(n);
+  return FIG3D_OHNE.includes(n) || !!(e && FIG3D_OHNE.includes(e.name));
+};
+let fig3dGL = null;
+const fig3dOk = () => {
+  if (fig3dGL === null) try { const c = document.createElement('canvas'); fig3dGL = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { fig3dGL = false; }
+  return fig3dGL;
+};
+const fig3dSex = () => profileSex() === 'f' ? 'female' : 'male';
+// Standbild für Listen (vorab gerendert, 3d/t/<id>-<figur>.webp, Muskeln in der Grundfarbe der Figur)
+const fig3dThumbHtml = name => { const id = fig3dId(name); return id ? `<img class="fig3d-thumb" src="3d/t/${esc(id)}-${fig3dSex()}.webp" alt="" loading="lazy" decoding="async">` : ''; };
+const fig3d = { box: null, cv: null, player: null, id: null, sex: null, form: null };
+let fig3dScript = null;
+function fig3dCardHtml(id) {
+  setTimeout(fig3dMount, 0);
+  const p = figAnimPaused();
+  return `<div class="card lib-fig fig3d" data-fig3d="${esc(id)}">
+      <div class="fig3d-stage"><div class="fig3d-msg">Animation lädt …</div>
+        <button class="fig-play" data-action="fig3d-play" aria-label="${p ? 'Bewegung abspielen' : 'Bewegung anhalten'}">${p ? '▶' : '❚❚'}</button></div>
+      <div class="fig3d-forms" hidden></div>
+    </div>`;
+}
+function fig3dLoadScript() {
+  if (window.Fig3D) return Promise.resolve();
+  if (!fig3dScript) fig3dScript = new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = 'fig3d-player.js';
+    s.onload = ok;
+    s.onerror = () => { fig3dScript = null; s.remove(); no(new Error('player')); };
+    document.head.appendChild(s);
+  });
+  return fig3dScript;
+}
+async function fig3dMount() {
+  const box = document.querySelector('[data-fig3d]');
+  if (!box) { fig3d.box = null; if (fig3d.player && fig3d.player.playing) fig3d.player.pause(); return; }
+  if (fig3d.box === box) return;
+  fig3d.box = box;
+  const stage = box.querySelector('.fig3d-stage'), msg = box.querySelector('.fig3d-msg');
+  try {
+    await fig3dLoadScript();
+    if (fig3d.box !== box) return;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6bff';
+    if (!fig3d.player) {
+      fig3d.cv = document.createElement('canvas');
+      fig3d.cv.className = 'fig3d-cv';
+      stage.prepend(fig3d.cv);
+      fig3d.player = new Fig3D.ExercisePlayer(fig3d.cv, { data: './3d', accent });
+    } else {
+      stage.prepend(fig3d.cv);
+      fig3d.player.setColors(accent, null);
+    }
+    const id = box.dataset.fig3d, sex = fig3dSex();
+    const ix = await Fig3D.loadIndex('./3d');
+    if (fig3d.id !== id || fig3d.sex !== sex) {
+      fig3d.id = id; fig3d.sex = sex; fig3d.form = null;
+      await fig3d.player.load(id, sex, ix.ex[id].m.map(m => m[2]));
+    }
+    if (fig3d.box !== box) return;
+    if (msg) msg.remove();
+    fig3dForms(box, ix.ex[id]);
+    if (figAnimPaused()) fig3d.player.pause(); else fig3d.player.play();
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    fig3d.id = null;
+    if (fig3d.box === box && msg) msg.textContent = LANG === 'en' ? 'The animation could not be loaded. Open it again with internet.' : 'Die Animation konnte nicht geladen werden. Bitte mit Internet erneut öffnen.';
+  }
+}
+function fig3dForms(box, ex) {
+  const el = box.querySelector('.fig3d-forms');
+  if (!el || !ex || !ex.f.length) return;
+  const en = LANG === 'en', f = fig3d.form;
+  el.innerHTML = `<button class="vchip fig3d-ok ${!f ? 'on' : ''}" data-action="fig3d-form" data-f="">${en ? 'Correct' : 'Richtig'}</button>`
+    + ex.f.map(([id, region, de, enl]) => `<button class="vchip fig3d-bad ${f === id ? 'on' : ''}" data-action="fig3d-form" data-f="${esc(id)}" data-r="${esc(region)}">${esc(en ? enl : de)}</button>`).join('');
+  el.hidden = false;
+}
+// (Knöpfe: actions['fig3d-form'] und actions['fig3d-play'] am Dateiende)
+
 let figAnimRun = null;
 function figAnimStart() {
   const box = document.querySelector('[data-fig-anim]');
@@ -7803,6 +7898,14 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 515, date: '2026-12-28', items: [  // v515 (User 2026-12-28): 3D-Animationen für alle Kraftübungen (fig3d, Ordner 3d/)
+    ["3D-Animationen: Fast jede Kraftübung zeigt die Bewegung jetzt als 3D-Figur, passend zu deinem Profil als Mann oder Frau. Mit dem Finger drehst du die Figur, mit zwei Fingern zoomst du. Bei einigen Calisthenics-Übungen wie Planche, Front Lever oder Handstand gibt es vorerst nur die Beschreibung."],
+    ["Unter der Figur stehen typische Fehler der Übung. Tippst du einen an, macht die Figur ihn vor und die Stelle wird rot markiert. Mit „Richtig“ siehst du wieder die saubere Ausführung."],
+    ["Auch die kleinen Bilder in der Übungsbibliothek und im Training zeigen jetzt die 3D-Figur."],
+    ["Die Animationen lädt die App erst, wenn du eine Übung öffnest. Danach sind sie gespeichert und gehen auch ohne Internet."],
+  ] },
+  { v: 514, date: '2026-12-27', items: [] },  // v514: Englisch "Noch keine Trainings gespeichert." fehlte im Wörterbuch (Verlauf ohne Trainings, beim Test der Store-Fassung aufgefallen)
+  { v: 513, date: '2026-12-23', items: [] },  // v513: Store-App setzt keinen Manifest-Verweis mehr (fehlende icons/manifest-*.json im Android-Log); Android-Zurück-Taste (native.js): Ebene schließen, Unterseite zurück, auf Hauptseiten App in den Hintergrund
   { v: 512, date: '2026-12-22', items: [] },  // v512: Optionen „heute gesichert“ statt „vor 0 Tagen“, englisch „1Y“ im Verlaufsgraphen + Untertitel „last backup“ übersetzt
   { v: 511, date: '2026-12-22', items: [] },  // v511 (User 2026-12-22): Store-Vorbereitung, auf Wunsch ohne Hinweis unter „Was ist neu“
   { v: 510, date: '2026-12-22', items: [
@@ -12110,6 +12213,7 @@ const THEME_MODES = { '': 'Automatisch', light: 'Hell', dark: 'Dunkel' };
    das Symbol auf dem Home-Bildschirm nicht mehr mit (das erlauben iPhone und Android nicht). */
 const ICON_OK = {};  // Farbwelt -> Manifest und Symbole im Ordner icons/ erreichbar?
 function iconSync() {
+  if (typeof NATIVE !== 'undefined' && NATIVE.on) return;  // v513: Store-App hat kein Manifest (www_bauen.py entfernt es), Symbol kommt aus dem App-Paket
   const k = PROFILE_COLORS[profileColor()] ? profileColor() : 'blue';
   const set = (sel, href) => { const el = document.querySelector(sel); if (el && el.getAttribute('href') !== href) el.setAttribute('href', href); };
   // v280: nur auf Dateien umstellen, die wirklich da sind. Fehlt der Ordner icons/ online, zeigt das Manifest sonst ins Leere
@@ -13130,6 +13234,21 @@ actions['cmp-fold'] = el => {
 };
 
 // v454: Bewegung der Übungsfigur anhalten/abspielen (siehe figAnimStart)
+actions['fig3d-form'] = el => {  // v515: richtige Ausführung oder Fehler-Variante zeigen
+  const f = el.dataset.f || null;
+  fig3d.form = f;
+  if (fig3d.player) fig3d.player.compare(f ? { id: f, region: el.dataset.r } : null, !!f);
+  const box = el.closest('[data-fig3d]');
+  if (box) box.querySelectorAll('[data-action="fig3d-form"]').forEach(b => b.classList.toggle('on', (b.dataset.f || null) === f));
+};
+actions['fig3d-play'] = el => {
+  data.profile = data.profile || {};
+  data.profile.figAnim = figAnimPaused() ? 'on' : 'off';
+  saveData();
+  if (fig3d.player) { if (figAnimPaused()) fig3d.player.pause(); else fig3d.player.play(); }
+  el.textContent = figAnimPaused() ? '▶' : '❚❚';
+  el.setAttribute('aria-label', figAnimPaused() ? 'Bewegung abspielen' : 'Bewegung anhalten');
+};
 actions['fig-anim'] = el => {
   data.profile = data.profile || {};
   data.profile.figAnim = figAnimPaused() ? 'on' : 'off';

@@ -110,6 +110,47 @@ if (NATIVE.on) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') nativeMirrorFlush(); });
   const App = NATIVE.plug('App');
   if (App && App.addListener) App.addListener('pause', () => nativeMirrorFlush());
+  // v513: Zurück-Taste unter Android. Ohne eigenen Handler geht Capacitor nur im Verlauf zurück und schließt die App
+  // auf den Hauptseiten nie. Reihenfolge: offene Ebene schließen, Unterseite zurück (popstate wie bisher), sonst App
+  // in den Hintergrund (wie bei anderen Android-Apps, Daten und laufendes Training bleiben erhalten).
+  if (NATIVE.platform === 'android' && App && App.addListener) App.addListener('backButton', ({ canGoBack }) => {
+    try {
+      if (document.querySelector('.dlg-back')) {  // Rückfrage: wie „Abbrechen“ (ohne Abbrechen-Knopf bleibt sie offen)
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        return;
+      }
+      if (typeof wrapSt !== 'undefined' && wrapSt && typeof wrapClose === 'function') { wrapClose(); return; }
+      if (document.getElementById('scan') && typeof foodScanClose === 'function') { foodScanClose(); return; }
+      if (document.getElementById('tour') && typeof tourClose === 'function') { tourClose(); return; }
+    } catch (e) { /* weiter wie ohne Ebene */ }
+    if (canGoBack) { history.back(); return; }
+    if (App.minimizeApp) App.minimizeApp(); else if (App.exitApp) App.exitApp();
+  });
+}
+
+// v513: Schrift der Statusleiste (Uhr, Akku) passend zur App: hell auf dunkler App bzw. im Jahresrückblick (yw-open),
+// sonst dunkel. Ohne das folgt sie nur dem Handy und ist unlesbar, wenn in den Optionen Hell/Dunkel anders gewählt ist.
+if (NATIVE.on && NATIVE.plug('StatusBar')) {
+  // Maßgeblich ist die tatsächliche Hintergrundfarbe (manche Stile wie Cyber oder Space sind immer dunkel)
+  const root = document.documentElement, mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  let last = null;
+  const bgDark = () => {
+    const m = (getComputedStyle(document.body).backgroundColor || '').match(/[\d.]+/g);
+    if (!m || m.length < 3 || (m.length > 3 && +m[3] === 0)) return !!(mq && mq.matches);
+    const [r, g, b] = m.map(Number);
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 140;
+  };
+  const barSync = () => requestAnimationFrame(() => {
+    if (!document.body) return;
+    const dark = root.classList.contains('yw-open') || bgDark();
+    if (dark === last) return;
+    last = dark;
+    try { NATIVE.plug('StatusBar').setStyle({ style: dark ? 'DARK' : 'LIGHT' }); } catch (e) { /* ohne */ }  // DARK = helle Schrift
+  });
+  new MutationObserver(barSync).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-look', 'data-accent', 'class'] });
+  if (mq && mq.addEventListener) mq.addEventListener('change', barSync);
+  document.addEventListener('DOMContentLoaded', barSync);
+  barSync();
 }
 
 // Vibration: iPhone-WebViews kennen navigator.vibrate nicht -> über das Haptics-Plugin (Muster wie im Web: an, aus, an …)
