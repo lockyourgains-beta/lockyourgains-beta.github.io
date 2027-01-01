@@ -4,7 +4,7 @@
 // Wichtig: immer direkt vom Server laden (cache: 'reload' / 'no-cache'), nicht aus dem Browser-Zwischenspeicher –
 // GitHub Pages erlaubt dort 10 Minuten, sonst landen kurz nach einem Update noch alte Dateien im neuen Cache.
 
-const CACHE = 'trainingsapp-v515';
+const CACHE = 'trainingsapp-v516';
 // v515: 3D-Animationen (Ordner 3d/) in einem eigenen Cache, der Updates überdauert. Die Dateien ändern sich nicht;
 // nur wenn das 3D-Paket neu gebaut wird, CACHE_3D hochzählen (dann wird alles neu geladen).
 const CACHE_3D = 'lyg-3d-1';

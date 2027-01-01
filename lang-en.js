@@ -314,6 +314,7 @@ Object.assign(I18N.en, {
 ". Danach noch {0} Aufbauwoche und die Deload-Woche.": ". After that {0} more build week and the deload week.",
 ". Danach noch {0} Aufbauwochen und die Deload-Woche.": ". After that {0} more build weeks and the deload week.",
 ". Schon ein Widerstandsband hilft.": ". Even a resistance band helps.",
+"Fehler behoben: Auf dem iPhone blieb die untere Leiste nach dem Eintragen manchmal mitten auf dem Bildschirm hängen. Sie kommt jetzt erst zurück, wenn die Tastatur ganz zu ist, und rutscht von selbst wieder an den unteren Rand.": "Bug fixed: on the iPhone the bottom bar sometimes stayed stuck in the middle of the screen after entering a value. It now only comes back once the keyboard is fully closed and slides back to the bottom edge on its own.",
 "3D-Animationen: Fast jede Kraftübung zeigt die Bewegung jetzt als 3D-Figur, passend zu deinem Profil als Mann oder Frau. Mit dem Finger drehst du die Figur, mit zwei Fingern zoomst du. Bei einigen Calisthenics-Übungen wie Planche, Front Lever oder Handstand gibt es vorerst nur die Beschreibung.": "3D animations: almost every strength exercise now shows the movement as a 3D figure that matches your profile as a man or woman. Drag with one finger to turn the figure, pinch with two fingers to zoom. Some calisthenics exercises like the planche, front lever or handstand only have the description for now.",
 "3D-Übungsanimationen": "3D exercise animations",
 ": Es ging gerade noch (vielleicht noch {0})": ": it was just possible (maybe {0} more)",

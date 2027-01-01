@@ -4998,28 +4998,62 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const isTypingField = el => el && (el.tagName === 'TEXTAREA'
   || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'file', 'date'].includes(el.type)));
 // Leiste nur ausblenden, solange wirklich in ein Feld getippt wird (sichtbare App, Feld hat den Fokus)
-const syncTyping = () => document.body.classList.toggle('typing',
-  document.visibilityState === 'visible' && isTypingField(document.activeElement));
-document.addEventListener('focusin', e => { if (isTypingField(e.target)) document.body.classList.add('typing'); });
+/* v516 (User 2027-01-01): iPhone: Die Leiste hing nach dem Eintragen weiter mitten auf der Seite (v506 reichte nicht).
+   Ursache: Sie kam 100 ms nach dem Verlassen des Feldes zurück, während die Tastatur noch zuging. iOS setzt sie dann an
+   die Oberkante der Tastatur und rechnet die Lage danach nicht neu. Jetzt kommt sie erst zurück, wenn die sichtbare
+   Fläche wieder voll ist (spätestens nach 0,9 s). Danach und nach jedem Scrollen wird nachgemessen: Sitzt die Leiste
+   nicht am unteren Rand der sichtbaren Fläche, wird sie neu gesetzt und notfalls dorthin verschoben. */
+const VV = window.visualViewport;
+let vvMax = VV ? VV.height : 0, vvW = VV ? VV.width : 0, typingTimer = 0, navShift = 0, navFixReq = 0;
+const kbdOpen = () => !!VV && VV.height < vvMax - 80;
+const typingNow = () => document.visibilityState === 'visible' && isTypingField(document.activeElement);
+function typingOff() {
+  clearTimeout(typingTimer);
+  if (typingNow()) return;
+  document.body.classList.remove('typing');
+  navFix(true);
+}
+const syncTyping = () => {
+  clearTimeout(typingTimer);
+  if (typingNow()) { document.body.classList.add('typing'); return; }
+  if (!document.body.classList.contains('typing')) return;
+  if (kbdOpen()) typingTimer = setTimeout(typingOff, 900);  // Tastatur geht noch zu: auf die volle Fläche warten
+  else typingOff();
+};
+function navFix(relayout) {
+  if (!VV || navFixReq) return;
+  navFixReq = requestAnimationFrame(() => {
+    navFixReq = 0;
+    const nav = document.getElementById('tabs');
+    if (!nav || document.body.classList.contains('typing') || Math.abs((VV.scale || 1) - 1) > 0.01) return;  // gezoomt: nicht eingreifen
+    if (relayout) { nav.style.display = 'none'; void nav.offsetHeight; nav.style.display = ''; }  // Lage neu berechnen lassen
+    const soll = VV.offsetTop + VV.height, ist = nav.getBoundingClientRect().bottom - navShift;
+    let d = Math.round(soll - ist);
+    if (Math.abs(d) < 3 || Math.abs(d) > 600) d = 0;
+    if (d !== navShift) { navShift = d; nav.style.transform = d ? `translateY(${d}px)` : ''; }
+  });
+}
+document.addEventListener('focusin', e => { if (isTypingField(e.target)) { clearTimeout(typingTimer); document.body.classList.add('typing'); } });
 // kurz warten: beim Wechsel ins nächste Feld bleibt die Tastatur offen
 document.addEventListener('focusout', () => setTimeout(syncTyping, 100));
 // Mitten im Tippen zum Homebildschirm o. Ä. gewechselt: Feld verlassen (Tastatur zu), beim Zurückkommen Leiste
-// wieder zeigen und die Bildschirmposition neu berechnen lassen (sonst bleibt die Leiste verrutscht)
+// wieder zeigen und die Lage neu berechnen lassen (sonst bleibt die Leiste verrutscht)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && isTypingField(document.activeElement)) document.activeElement.blur();
   syncTyping();
-  if (document.visibilityState === 'visible') requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
+  if (document.visibilityState === 'visible') { requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY)); navFix(true); }
 });
 window.addEventListener('pageshow', syncTyping);
-// v506 (User 2026-12-21): iPhone: Nach dem Schließen der Tastatur bleiben die feste Leiste unten und die Kopfzeile manchmal
-// mitten auf der Seite hängen. Sobald die sichtbare Fläche wieder deutlich größer wird (Tastatur zu), Position neu setzen lassen.
-if (window.visualViewport) {
-  let vvH = window.visualViewport.height;
-  window.visualViewport.addEventListener('resize', () => {
-    const h = window.visualViewport.height, grew = h > vvH + 80;
-    vvH = h;
-    if (grew) requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
+if (VV) {
+  VV.addEventListener('resize', () => {
+    if (Math.abs(VV.width - vvW) > 40) { vvW = VV.width; vvMax = VV.height; }  // gedreht: neu messen
+    else if (VV.height > vvMax) vvMax = VV.height;
+    if (document.body.classList.contains('typing') && !typingNow() && !kbdOpen()) typingOff();  // Tastatur jetzt ganz zu
+    else navFix(false);
   });
+  VV.addEventListener('scroll', () => navFix(false));
+  let scrollT = 0;
+  window.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => navFix(false), 120); }, { passive: true });
 }
 
 function syncBackKey() {
@@ -7898,6 +7932,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 516, date: '2027-01-01', items: [  // v516 (User 2027-01-01): Leiste nach Tastatur (navFix, syncTyping)
+    ["Fehler behoben: Auf dem iPhone blieb die untere Leiste nach dem Eintragen manchmal mitten auf dem Bildschirm hängen. Sie kommt jetzt erst zurück, wenn die Tastatur ganz zu ist, und rutscht von selbst wieder an den unteren Rand."],
+  ] },
   { v: 515, date: '2026-12-28', items: [  // v515 (User 2026-12-28): 3D-Animationen für alle Kraftübungen (fig3d, Ordner 3d/)
     ["3D-Animationen: Fast jede Kraftübung zeigt die Bewegung jetzt als 3D-Figur, passend zu deinem Profil als Mann oder Frau. Mit dem Finger drehst du die Figur, mit zwei Fingern zoomst du. Bei einigen Calisthenics-Übungen wie Planche, Front Lever oder Handstand gibt es vorerst nur die Beschreibung."],
     ["Unter der Figur stehen typische Fehler der Übung. Tippst du einen an, macht die Figur ihn vor und die Stelle wird rot markiert. Mit „Richtig“ siehst du wieder die saubere Ausführung."],
