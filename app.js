@@ -179,6 +179,17 @@ function upgradeData(d) {
     if (d.exKinds) for (const k of Object.keys(d.exKinds)) if (isHack(k) && d.exKinds[k] !== 'compound') delete d.exKinds[k];
     d.hackKindFix2 = 1;
   }
+  // v520 (User 2027-01-02, Rudern am Turm mit 6–8 Wdh.): Umbenennen im Plan gab einer Übung aus der Liste die Art der alten mit
+  // (z. B. Rudern Langhantel -> Rudern Kabelzug = Grundübung). Übungen aus der Liste nehmen wieder ihre Art; eigene Einstellungen
+  // aus der Bibliothek (data.exKinds) bleiben. Muskelgruppe ebenso.
+  if (!d.listKindFix) {
+    for (const p of d.plans || []) for (const day of p.days || []) for (const ex of day.exercises || []) {
+      if (!ex || !EXERCISE_KINDS.has(String(ex.name || '').trim().toLowerCase())) continue;
+      if (ex.kind) ex.kind = null;
+      if (ex.group && EXERCISE_GROUPS.has(String(ex.name || '').trim().toLowerCase())) ex.group = null;
+    }
+    d.listKindFix = 1;
+  }
   // Umbenannte Übungen: Pläne und Trainings ziehen mit, damit Verlauf und Vergleich weiter passen
   // (läuft schon beim Laden ganz oben – daher hier keine Hilfsfunktionen von weiter unten)
   // v485 (User 2026-12-07): „Reverse Flys Kabelzug“ ist dieselbe Übung wie „Reverse Butterfly Kabelzug“ und entfällt
@@ -6523,12 +6534,18 @@ function askRename(from, to, where) {
   return uiDialog({ msg, confirm: true, choices: [{ label: 'Abbrechen', value: null },
     { label: 'Nein, als neue Übung', value: 'new' }, { label: 'Ja, Daten übertragen', value: 'all', primary: true }] }).then(v => v || null);
 }
-// Nur dieser Platz im Trainingstag bekommt den neuen Namen (Art und Muskelgruppe bleiben)
+// v520: Übung aus der Liste oder eigene Übung (hat Art und Muskelgruppe selbst)
+const exKnownName = n => EXERCISE_KINDS.has(nameKey(n)) || !!customExercise(n);
+// Nur dieser Platz im Trainingstag bekommt den neuen Namen (Art und Muskelgruppe bleiben bei frei getippten Namen)
 function exSlotRename(day, i, from, to) {
   const ex = day.exercises[i], kind = kindOf(ex), group = groupOf(ex);
   ex.name = to;
-  if (!ex.kind && kindOf({ name: to }) !== kind) ex.kind = kind;
-  if (!ex.group && group && groupOf({ name: to }) !== group) ex.group = group;
+  // v520: bekannte Übung (Liste/eigene) bringt ihre eigene Art und Muskelgruppe mit, nur frei getippte Namen erben sie
+  if (exKnownName(to)) { ex.kind = null; ex.group = null; }
+  else {
+    if (!ex.kind && kindOf({ name: to }) !== kind) ex.kind = kind;
+    if (!ex.group && group && groupOf({ name: to }) !== group) ex.group = group;
+  }
   saveData();
   toast(`Übung „${from}“ in „${to}“ umbenannt ✔. Die bisherigen Daten bleiben bei „${from}“`);
 }
@@ -6548,7 +6565,8 @@ function renameExercise(from, to, ask = true, mode = 'all') {
   const fix = o => {
     if (!o) return;
     if (nameKey(o.name) === kf) {
-      if (!custom && !builtin) { if (!o.kind && kindOf({ name: to }) !== kind) o.kind = kind; if (!o.group && group && groupOf({ name: to }) !== group) o.group = group; }
+      if (exKnownName(to)) { o.kind = null; if ('group' in o) o.group = null; }  // v520
+      else if (!custom && !builtin) { if (!o.kind && kindOf({ name: to }) !== kind) o.kind = kind; if (!o.group && group && groupOf({ name: to }) !== group) o.group = group; }
       o.name = to;
     }
     if (o.replacedFrom && nameKey(o.replacedFrom) === kf) o.replacedFrom = to;
@@ -7975,6 +7993,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 520, date: '2027-01-02', items: [  // v520 (User 2027-01-02): exSlotRename/renameExercise vererben Art nur an frei getippte Namen, listKindFix
+    ["Fehler behoben: Hast du im Plan den Namen einer Übung überschrieben, zum Beispiel Rudern Langhantel durch Rudern am Kabelzug, behielt die neue Übung die Art der alten und damit deren Wiederholungsbereich (6–8 statt 8–10). Jetzt gilt die Art der neuen Übung, auch in deinen bestehenden Plänen."],
+  ] },
   { v: 519, date: '2027-01-02', items: [  // v519 (User 2027-01-02): Studios (studioSwaps, dayStudio, studioSplit)
     ["Neu: mehrere Studios. Unter Plan legst du mit „+ Anderes Studio“ ein zweites Studio an. Die App fragt dann einmal, wo du deine Trainingstage bisher gemacht hast, und du kannst jeden Tag fest mit einem Studio verknüpfen."],
     ["Ein Trainingstag startet in dem Studio, in dem du ihn zuletzt gemacht hast. Wechseln kannst du auf der Startseite oder im Training mit 📍."],
