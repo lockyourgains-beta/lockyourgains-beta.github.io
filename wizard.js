@@ -198,7 +198,7 @@ const wizLevel = () => LEVELS[wiz.level] || LEVELS.fortgeschritten;
 
 // Standard-Auswahl je Muskelgruppe (komplexe Übungen zuerst)
 const DEFAULT_PICKS = {
-  brust: ['Bankdrücken Flachbank (Langhantel)', 'Bankdrücken Schrägmaschine', 'Butterfly Maschine', 'Bankdrücken Schrägbank (Kurzhantel)', 'Kabelzug Crossover'],
+  brust: ['Bankdrücken Flachbank (Langhantel)', 'Bankdrücken Schrägmaschine', 'Butterfly Maschine', 'Bankdrücken Schrägbank (Kurzhantel)', 'Fliegende Kabelzug'],
   lat: ['Rudern Langhantel vorgebeugt', 'Latziehen breit', 'Rudern Kabelzug eng (V-Griff)', 'Klimmzüge', 'Überzüge Kabelzug (Straight-Arm Pulldown)'],
   trapez: ['Rudern Maschine breit', 'Shrugs Kurzhantel'],
   schulter_vorne: ['Schulterdrücken Langhantel stehend (Military Press)', 'Schulterdrücken Maschine', 'Frontheben Kurzhantel'],
@@ -218,7 +218,7 @@ const DEFAULT_PICKS = {
 };
 // … bei „Nur Maschinentraining“ (Gruppen ohne Maschinen-Übung, z. B. Unterarme, nehmen die normale Auswahl)
 const MACHINE_PICKS = {
-  brust: ['Brustpresse Maschine', 'Bankdrücken Schrägmaschine', 'Butterfly Maschine', 'Kabelzug Crossover'],
+  brust: ['Brustpresse Maschine', 'Bankdrücken Schrägmaschine', 'Butterfly Maschine', 'Fliegende Kabelzug'],
   lat: ['Latziehen breit', 'Rudern Maschine', 'Rudern Kabelzug eng (V-Griff)', 'Überzüge Maschine (Pullover)'],
   trapez: ['Rudern Maschine breit', 'Shrugs Maschine'],
   schulter_vorne: ['Schulterdrücken Maschine', 'Schulterdrücken Multipresse', 'Frontheben Kabelzug'],

@@ -621,10 +621,10 @@ fb('Butterfly Maschine', ['Butterfly Maschine'], ['brust'], ['schulter_vorne'], 
   J => ({ back: rect(48, 20, 8, 170, 'eq2') + rect(184, 20, 8, 170, 'eq2') + rect(48, 20, 144, 7, 'eq2') + rect(104, 40, 32, 100, 'pad', 4) + rect(96, 136, 48, 9, 'pad', 3) + rect(117, 145, 6, 45, 'eq2'),
     front: padR((J.handR[0] + J.elR[0]) / 2, (J.handR[1] + J.elR[1]) / 2, 9, 34, 0) + padR((J.handL[0] + J.elL[0]) / 2, (J.handL[1] + J.elL[1]) / 2, 9, 34, 0) }));
 // v465 (User): drei getrennte Bilder – von oben (Seilzüge oben, Hände treffen sich vor der Hüfte), Mitte (Seilzüge auf Schulterhöhe, Hände vor der Brust), Butterfly am Kabel (Ellbogen gebeugt wie an der Maschine)
-fb('Kabelzug Crossover', ['Kabelzug Crossover von oben'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: [22, -78], legR: [5, 0] },
+fb('Fliegende Kabelzug', ['Fliegende Kabelzug von oben'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: [22, -78], legR: [5, 0] },
   J => ({ back: tower(8) + tower(223) + pulley([20, 22]) + pulley([220, 22]), front: ln2([20, 22], J.handL) + ln2([220, 22], J.handR) + grip(J.handR) + grip(J.handL) }));
 const CXM = y => fbArm3(sph(y, -6), sph(y + 14, -2));
-fb('Kabelzug Crossover Mitte', ['Kabelzug Crossover'], ['brust'], ['schulter_vorne'], kfPose({ view: 'front', at: [120, 190], s: .72, legR: [5, 0], cy: 84, T: [.4, .9, .3, 1.1], st: 1,
+fb('Fliegende Kabelzug Mitte', ['Fliegende Kabelzug'], ['brust'], ['schulter_vorne'], kfPose({ view: 'front', at: [120, 190], s: .72, legR: [5, 0], cy: 84, T: [.4, .9, .3, 1.1], st: 1,
   kf: [[0, { cy: 84 }], [1, { cy: -12 }]], post: Q => ({ ...Q, armR: CXM(Q.cy) }) }),
   J => ({ back: tower(8) + tower(223) + pulley([20, 84]) + pulley([220, 84]), front: ln2([20, 84], J.handL) + ln2([220, 84], J.handR) + grip(J.handR) + grip(J.handL) }));
 fb('Butterfly Kabelzug', ['Butterfly Kabelzug'], ['brust'], ['schulter_vorne'], kfPose({ view: 'front', at: [120, 190], s: .72, legR: [5, 0], cy: 100, T: [.4, .9, .3, 1.1], st: 1,
@@ -632,7 +632,7 @@ fb('Butterfly Kabelzug', ['Butterfly Kabelzug'], ['brust'], ['schulter_vorne'], 
   J => ({ back: tower(8) + tower(223) + pulley([20, 70]) + pulley([220, 70]), front: ln2([20, 70], J.handL) + ln2([220, 70], J.handR) + grip(J.handR) + grip(J.handL) }));
 // v459 (User): Crossover von unten – fast gestreckte Arme von unten seitlich in einem Bogen nach vorn oben bis vor die obere Brust
 const CXU = u => { const yaw = -10 + 108 * u, pitch = -55 + 57 * u; return fbArm3(sph(yaw, pitch), sph(yaw + 12, pitch + 10)); };
-fb('Kabelzug Crossover von unten', ['Kabelzug Crossover von unten'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: CXU(0), legR: [5, 0] },
+fb('Fliegende Kabelzug von unten', ['Fliegende Kabelzug von unten'], ['brust'], ['schulter_vorne'], { view: 'front', at: [120, 190], s: .72, armR: CXU(0), legR: [5, 0] },
   J => ({ back: tower(8) + tower(223) + pulley([20, 176]), front: pulley([220, 176]) + ln2([20, 176], J.handL) + ln2([220, 176], J.handR) + grip(J.handR) + grip(J.handL) }));
 // ---------- Schultern (vorn/hinten) ----------
 side('Schulterdrücken Maschine', ['Schulterdrücken Maschine'], ['schulter_vorne'], ['trizeps', 'schulter_seite'], { hip: [96, 140], torso: -92, leg: [2, 88], foot: 0, arm: hd(106, 66, 1) },  // v465: Griffe starten tiefer
@@ -2264,7 +2264,7 @@ const towardIK = (T, us1 = 1, fs1 = 1) => (P, u) => {
 };
 anim('Fliegende (von oben)', 0, [.4, 1, .3, 1.1], towardIK([57, 64], .35, .3));
 // Crossover von oben: Bogen mit fast gestreckten Armen – unten gekreuzt (Standbild), Mitte seitlich auf Brusthöhe, oben weit offen
-anim('Kabelzug Crossover', 1, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: u < .5 ? lerpPose(P.armR, [62, -36], u * 2) : lerpPose([62, -36], [100, 12], u * 2 - 1) }));
+anim('Fliegende Kabelzug', 1, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: u < .5 ? lerpPose(P.armR, [62, -36], u * 2) : lerpPose([62, -36], [100, 12], u * 2 - 1) }));
 // Pike-Liegestütze: Standbild oben (Arme fast gestreckt), Kopf geht um die Füße gedreht Richtung Boden
 anim('Pike-Liegestütze', 0, [.4, 1, .3, .9], (P, u) => {
   const piv = P.leg.to, hand = P.arm.to;
@@ -2348,7 +2348,7 @@ for (const n of ['Fliegende Flachbank', 'Fliegende Schrägbank', 'Fliegende Nega
 // Band (Türanker) und Butterfly: Arme schwenken in Schulterhöhe nach vorn zusammen
 anim('Fliegende Band (Türanker)', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: BAND_FLY(-6 + 103 * u) }));
 anim('Butterfly Maschine', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: PEC(-8 + 108 * u) }));
-anim('Kabelzug Crossover von unten', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: CXU(u) }));
+anim('Fliegende Kabelzug von unten', 0, [.4, .9, .3, 1.1], (P, u) => ({ ...P, armR: CXU(u) }));
 // Ringe: oben Arme gestreckt und Oberkörper aufrecht; gerade Stange: oben steht die Stange vor der Hüfte
 anim('Ring-Dips', 1, [.4, 1, .3, .9], (P, u) => lerpPose(P, { ...P, hip: ringP([127, 27], -84), torso: -84, leg: [100, 165] }, u));
 anim('Dips an der geraden Stange', 1, [.4, 1, .3, .9], (P, u) => lerpPose(P, { ...P, hip: ringP([131, 23], -82), torso: -82, leg: [96, 140], foot: 70 }, u));

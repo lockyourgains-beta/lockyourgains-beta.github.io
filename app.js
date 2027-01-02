@@ -203,6 +203,9 @@ function upgradeData(d) {
     for (const m of [d.exKinds, d.hintsDismissed, d.hintOff && d.hintOff.ex, d.hintOff && d.hintOff.low])
       if (m && m[from] !== undefined) { if (m[kt] === undefined) m[kt] = m[from]; delete m[from]; }
     for (const z of d.painLog || []) if (z && key(z.ex) === from) z.ex = to;
+    for (const c of d.customExercises || []) if (c && key(c.like) === from) c.like = to;  // v517: „ähnlich wie“ zieht mit
+    const us = d.profile && d.profile.uniSides;
+    if (us && us[from] !== undefined) { if (us[kt] === undefined) us[kt] = us[from]; delete us[from]; }
   }
   if (!d.tour) d.tour = { seen: {}, off: false };       // Einführungen: gesehene Schritte (tour.js)
   if (!d.hintOff) d.hintOff = { all: false, ex: {}, low: {} };  // ausgeblendete Hinweise im Training (siehe bwHint)
@@ -1372,7 +1375,8 @@ function recalcSets(ei, typing = false) {  // v420: typing = beim Eintippen, Hin
     const plL = en.planned[last], plJ = en.planned[j];
     const planDrop = plL && plJ && plL.reps != null && plJ.reps != null && plL.weight === plJ.weight
       ? (plL.reps + rirAt(t, last)) - (plJ.reps + rirAt(t, j)) : null;
-    const cap = planDrop != null ? cap0 - (planDrop - FATIGUE * (j - last)) : cap0;
+    // v517 (User 2027-01-02): ein späterer Satz ist nie stärker als der erledigte (Vorschlag mit steigenden Wdh. zählt nicht)
+    const cap = planDrop != null ? cap0 - (Math.max(0, planDrop) - FATIGUE * (j - last)) : cap0;
     const w = parseNum(done.weight);
     // Ausgangsgewicht: laut Vorschlag – wurde im letzten Satz über den Vorschlag hinaus gesteigert, nie darunter
     const pl = en.planned[last];
@@ -1421,6 +1425,13 @@ function recalcSets(ei, typing = false) {  // v420: typing = beim Eintippen, Hin
     }
     if (!s.manualWeight) p = capW(p, ttj);  // v507: Höchstgewicht
     p = inRepLimits(p, ttj, false, !!s.manualWeight);  // v503: Grenzen der Übung
+    // v517 (User 2027-01-02): bei gleichem Gewicht nie mehr Wdh. als der Satz davor (z. B. 12 mit Tank 2 → nicht 14 mit Tank 1)
+    if (p.weight != null && p.reps != null) {
+      let pv = null;
+      for (let i = j - 1; i >= 0; i--) if (variantOf(en.sets[i]) === variantOf(s)) { pv = en.sets[i]; break; }
+      const pr = pv && parseNum(pv.reps);
+      if (pr != null && parseNum(pv.weight) === p.weight && p.reps > pr) p = { ...p, reps: Math.max(pr, minReps()) };
+    }
     if (!first) { first = p; firstJ = j; firstLast = last; firstCap = cap0; firstReduced = reduced; firstFat = cap0 - cap + FATIGUE * (j - last); }
     const weight = p.weight != null ? fmtNum(p.weight) : s.weight;
     if (weight !== s.weight) { s.weight = weight; setInput('tr-weight', ei, j, weight); }
@@ -3646,7 +3657,7 @@ const repsAtWeight = (reps, rir, from, to) => Math.floor(capacityAt(reps + rir, 
 // Wdh. passend umgerechnet. Leichter werden darf ein Satz (Ermüdung), wieder schwerer werden nicht (kein Zickzack).
 // v216 (User 2026-11-12): bei gleichem Gewicht höchstens SAME_W_PLUS Wdh. mehr als der Satz davor – sonst z. B. nach der
 // Bremse „2,5 kg × 5, dann 2,5 kg × 23“ (Satz 1 nach Plan, Satz 2 aus seiner eigenen, viel leichteren Vorwoche)
-const SAME_W_PLUS = 2;
+const SAME_W_PLUS = 0;  // v517 (User 2027-01-02): gar nicht mehr Wdh. als der Satz davor (vorher 2: „12, dann 14“)
 function notHeavierThanBefore(en, i, v, set) {
   const w = parseNum(set.weight);
   if (w == null) return set;
@@ -7932,6 +7943,10 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 517, date: '2027-01-02', items: [  // v517 (User 2027-01-02): Crossover -> Fliegende (EX_RENAMED), nächster Satz nie mehr Wdh. als davor
+    ["„Kabelzug Crossover“ heißt jetzt „Fliegende Kabelzug“, ebenso die Varianten von oben und von unten. Deine Pläne und bisherigen Trainings ziehen automatisch mit."],
+    ["Fehler behoben: Nach einem Satz mit z. B. 12 Wdh. und 2 im Tank schlug die App für den nächsten Satz mehr Wiederholungen vor, etwa 14 mit 1 im Tank. Bei gleichem Gewicht gibt es jetzt nie mehr Wiederholungen als im Satz davor."],
+  ] },
   { v: 516, date: '2027-01-01', items: [  // v516 (User 2027-01-01): Leiste nach Tastatur (navFix, syncTyping)
     ["Fehler behoben: Auf dem iPhone blieb die untere Leiste nach dem Eintragen manchmal mitten auf dem Bildschirm hängen. Sie kommt jetzt erst zurück, wenn die Tastatur ganz zu ist, und rutscht von selbst wieder an den unteren Rand."],
   ] },

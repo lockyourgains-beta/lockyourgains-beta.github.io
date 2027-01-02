@@ -31,9 +31,9 @@ const EXERCISE_LIST = [
   ['Fliegende Flachbank (Kurzhantel)', A, 'brust'],
   ['Fliegende Schrägbank (Kurzhantel)', A, 'brust'],
   ['Fliegende Negativbank (Kurzhantel)', A, 'brust'],
-  ['Kabelzug Crossover', A, 'brust'],
-  ['Kabelzug Crossover von oben', A, 'brust'],
-  ['Kabelzug Crossover von unten', A, 'brust'],
+  ['Fliegende Kabelzug', A, 'brust'],
+  ['Fliegende Kabelzug von oben', A, 'brust'],
+  ['Fliegende Kabelzug von unten', A, 'brust'],
   ['Kabelzug Fliegende Schrägbank', A, 'brust'],
   ['Dips (Brust)', N, 'brust'],  // v412 (User 2026-11-30): normale Übung statt Grundübung
   ['Dips assistiert (Maschine)', N, 'brust'],
@@ -466,9 +466,9 @@ const EX_PROFILE = {
   "Fliegende Flachbank (Kurzhantel)": 'db_fly',
   "Fliegende Schrägbank (Kurzhantel)": 'db_fly',
   "Fliegende Negativbank (Kurzhantel)": 'db_fly',
-  "Kabelzug Crossover": 'crossover',
-  "Kabelzug Crossover von oben": 'crossover',
-  "Kabelzug Crossover von unten": 'crossover',
+  "Fliegende Kabelzug": 'crossover',
+  "Fliegende Kabelzug von oben": 'crossover',
+  "Fliegende Kabelzug von unten": 'crossover',
   "Kabelzug Fliegende Schrägbank": 'cable_fly',
   "Dips (Brust)": 'dips',
   "Dips assistiert (Maschine)": 'dips',
@@ -782,7 +782,9 @@ const EX_SPORTS = {
 };
 // Weitere Suchbegriffe (v222): englische bzw. gängige Namen, damit z. B. „sled push“ oder „pull-ups“ die Übung findet
 // v485: zusammengelegte/umbenannte Übungen (alter Name klein -> neuer Name); upgradeData und loadDraft ziehen gespeicherte Daten mit
-const EX_RENAMED = { 'nordic curls': 'Nordic Hamstring Curls', 'reverse flys kabelzug': 'Reverse Butterfly Kabelzug' };
+const EX_RENAMED = { 'nordic curls': 'Nordic Hamstring Curls', 'reverse flys kabelzug': 'Reverse Butterfly Kabelzug',
+  // v517 (User 2027-01-02): Crossover heißt jetzt Fliegende
+  'kabelzug crossover': 'Fliegende Kabelzug', 'kabelzug crossover von oben': 'Fliegende Kabelzug von oben', 'kabelzug crossover von unten': 'Fliegende Kabelzug von unten' };
 const EX_ALIAS = {
   'Schlitten schieben': 'sled push', 'Schlitten ziehen (Sled Pull)': 'rope', 'Rudergerät': 'rowing row erg', "Farmer's Walk": 'farmers carry kettlebell',
   'Laufen': 'running run', 'Laufband': 'treadmill running', 'Wall Balls': 'wallball', 'SkiErg': 'ski erg',
@@ -792,6 +794,7 @@ const EX_ALIAS = {
   'Handstand-Liegestütze an der Wand': 'hspu handstand push-ups', 'Toter Hang (Dead Hang)': 'hängen',
   'Bulgarian Split Squats ohne Gewicht': 'split squats', 'Burpees': 'burpee',
   'Sissy Squats Hackenschmidt': 'sissy hack squat maschine',
+  'Fliegende Kabelzug': 'crossover cable fly', 'Fliegende Kabelzug von oben': 'crossover cable fly', 'Fliegende Kabelzug von unten': 'crossover cable fly',  // v517
 };
 // v277: auf Englisch findet die Suche auch den englischen Namen
 const exSearchText = name => [name, EX_ALIAS[name], LANG !== 'de' ? tr(name) : ''].filter(Boolean).join(' ');
@@ -814,8 +817,8 @@ const UNI_LIST = new Set([
   'Handgelenkcurls (Unterarme)', 'Trizepsdrücken über Kopf Kurzhantel', 'Stirndrücken Kurzhantel',
   // Maschinen und Kabelzüge
   'Bankdrücken Schrägmaschine', 'Brustpresse Maschine', 'Brustpresse Maschine eng', 'Brustpresse Maschine breit', 'Brustpresse Maschine Negativ',
-  'Brustpresse Kabelzug stehend', 'Butterfly Maschine', 'Butterfly Kabelzug', 'Kabelzug Crossover', 'Kabelzug Crossover von oben',
-  'Kabelzug Crossover von unten', 'Kabelzug Fliegende Schrägbank', 'Latziehen Maschine',
+  'Brustpresse Kabelzug stehend', 'Butterfly Maschine', 'Butterfly Kabelzug', 'Fliegende Kabelzug', 'Fliegende Kabelzug von oben',
+  'Fliegende Kabelzug von unten', 'Kabelzug Fliegende Schrägbank', 'Latziehen Maschine',
   'Rudern Maschine', 'Rudern Maschine eng', 'Rudern Maschine breit', 'Rudern Maschine Neutralgriff', 'Rudern Maschine Untergriff',
   'Rudern Maschine brustgestützt', 'Low Row Maschine', 'High Row Maschine', 'Schulterdrücken Maschine',
   'Seitheben Kabelzug', 'Seitheben Maschine', 'Y-Raises Kabelzug', 'Frontheben Kabelzug',
