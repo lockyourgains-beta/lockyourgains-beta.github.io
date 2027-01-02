@@ -7943,6 +7943,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 518, date: '2027-01-02', items: [  // v518: Ersetzen im Training nimmt den Wdh.-Bereich der neuen Übung
+    ["Fehler behoben: Ersetzt du im Training eine Übung, gilt jetzt der Wiederholungsbereich der neuen Übung. Vorher blieb der Bereich der alten stehen, zum Beispiel 6–8 Wdh. einer Grundübung beim Rudern am Kabelturm."],
+  ] },
   { v: 517, date: '2027-01-02', items: [  // v517 (User 2027-01-02): Crossover -> Fliegende (EX_RENAMED), nächster Satz nie mehr Wdh. als davor
     ["„Kabelzug Crossover“ heißt jetzt „Fliegende Kabelzug“, ebenso die Varianten von oben und von unten. Deine Pläne und bisherigen Trainings ziehen automatisch mit."],
     ["Fehler behoben: Nach einem Satz mit z. B. 12 Wdh. und 2 im Tank schlug die App für den nächsten Satz mehr Wiederholungen vor, etwa 14 mit 1 im Tank. Bei gleichem Gewicht gibt es jetzt nie mehr Wiederholungen als im Satz davor."],
@@ -9825,7 +9828,12 @@ function replaceExercise(en, name, max10) {
   const plan = en.plan || en.target;  // Ziel laut Plan (ohne Deload-/Intro-Anpassung)
   en.name = name;
   en.replacedFrom = nameKey(name) === nameKey(original) ? null : original;
-  rebuildEntry(en, { ...plan, max10, step: stepFor(ex || { name, step: null }), weights: weightsFor(name) });
+  // v517 (User 2027-01-02): Wdh.-Bereich der neuen Übung (Art der Übung), nicht der ersetzten. Vorher blieb z. B. nach
+  // „Rudern Langhantel“ (Grundübung 6–8) → „Rudern Kabelzug“ der Bereich 6–8 stehen. Eigener Plan: Werte bleiben.
+  const day = !plan.own && draft && findDay(draft.dayId);
+  const nx = ex || { name, kind: null };
+  const rr = day && repRangeFor(day, nx) ? { reps: repsFor(day, nx), repHi: repHiFor(day, nx), repLimits: undefined, wMax: undefined, ...limitsTarget(nx) } : {};
+  rebuildEntry(en, { ...plan, ...rr, max10, step: stepFor(ex || { name, step: null }), weights: weightsFor(name) });
 }
 
 // Ergebnis einer Übung fürs nächste Mal, gemessen am ersten normalen Satz (null, wenn Werte fehlen).
