@@ -182,6 +182,11 @@ function upgradeData(d) {
   // v520 (User 2027-01-02, Rudern am Turm mit 6–8 Wdh.): Umbenennen im Plan gab einer Übung aus der Liste die Art der alten mit
   // (z. B. Rudern Langhantel -> Rudern Kabelzug = Grundübung). Übungen aus der Liste nehmen wieder ihre Art; eigene Einstellungen
   // aus der Bibliothek (data.exKinds) bleiben. Muskelgruppe ebenso.
+  // v521 (User): auch frei getippte Namen erben keine Art. Seit v312 setzt nur noch das Umbenennen ex.kind, also fällt es überall weg.
+  if (!d.listKindFix2) {
+    for (const p of d.plans || []) for (const day of p.days || []) for (const ex of day.exercises || []) if (ex && ex.kind) ex.kind = null;
+    d.listKindFix2 = 1;
+  }
   if (!d.listKindFix) {
     for (const p of d.plans || []) for (const day of p.days || []) for (const ex of day.exercises || []) {
       if (!ex || !EXERCISE_KINDS.has(String(ex.name || '').trim().toLowerCase())) continue;
@@ -6538,14 +6543,13 @@ function askRename(from, to, where) {
 const exKnownName = n => EXERCISE_KINDS.has(nameKey(n)) || !!customExercise(n);
 // Nur dieser Platz im Trainingstag bekommt den neuen Namen (Art und Muskelgruppe bleiben bei frei getippten Namen)
 function exSlotRename(day, i, from, to) {
-  const ex = day.exercises[i], kind = kindOf(ex), group = groupOf(ex);
+  const ex = day.exercises[i], group = groupOf(ex);
   ex.name = to;
-  // v520: bekannte Übung (Liste/eigene) bringt ihre eigene Art und Muskelgruppe mit, nur frei getippte Namen erben sie
-  if (exKnownName(to)) { ex.kind = null; ex.group = null; }
-  else {
-    if (!ex.kind && kindOf({ name: to }) !== kind) ex.kind = kind;
-    if (!ex.group && group && groupOf({ name: to }) !== group) ex.group = group;
-  }
+  // v521 (User 2027-01-02): die Art erbt keine Übung mehr, es gilt die zugewiesene (Liste, eigene Übung, Bibliothek) bzw. die erkannte.
+  // Nur die Muskelgruppe geht an frei getippte Namen über, damit das Wochenvolumen stimmt.
+  ex.kind = null;
+  if (exKnownName(to)) ex.group = null;
+  else if (!ex.group && group && groupOf({ name: to }) !== group) ex.group = group;
   saveData();
   toast(`Übung „${from}“ in „${to}“ umbenannt ✔. Die bisherigen Daten bleiben bei „${from}“`);
 }
@@ -6565,8 +6569,9 @@ function renameExercise(from, to, ask = true, mode = 'all') {
   const fix = o => {
     if (!o) return;
     if (nameKey(o.name) === kf) {
-      if (exKnownName(to)) { o.kind = null; if ('group' in o) o.group = null; }  // v520
-      else if (!custom && !builtin) { if (!o.kind && kindOf({ name: to }) !== kind) o.kind = kind; if (!o.group && group && groupOf({ name: to }) !== group) o.group = group; }
+      if ('kind' in o) o.kind = null;  // v521: keine geerbte Art (siehe exSlotRename)
+      if (exKnownName(to)) { if ('group' in o) o.group = null; }
+      else if (!custom && !builtin) { if (!o.group && group && groupOf({ name: to }) !== group) o.group = group; }
       o.name = to;
     }
     if (o.replacedFrom && nameKey(o.replacedFrom) === kf) o.replacedFrom = to;
@@ -6576,7 +6581,7 @@ function renameExercise(from, to, ask = true, mode = 'all') {
   if (draft) { draft.entries.forEach(fix); saveDraft(); }
   if (custom && all) custom.name = to;
   else if (custom) data.customExercises.push({ ...custom, name: to });
-  else if (builtin && kt !== kf) data.customExercises.push({ name: to, kind, group, like: libEntry(from) ? from.trim() : '', note: '' });
+  else if (builtin && kt !== kf) data.customExercises.push({ name: to, kind: all ? kind : baseKindOf(to), group, like: libEntry(from) ? from.trim() : '', note: '' });  // v521: als neue Übung die erkannte Art
   if (all) {
     for (const m of [data.hintsDismissed, hintOff().ex, hintOff().low]) if (kt !== kf && m[kf] !== undefined) { m[kt] = m[kf]; delete m[kf]; }
     if (typeof chartState !== 'undefined' && nameKey(chartState.name) === kf) chartState.name = to;
@@ -7993,6 +7998,9 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 521, date: '2027-01-02', items: [  // v521 (User 2027-01-02): keine geerbte Art mehr (listKindFix2)
+    ["Überschreibst du im Plan den Namen einer Übung, übernimmt die neue Übung nie mehr die Art der alten (Grund-, normale oder Assistenzübung), auch nicht bei selbst eingetippten Namen. Es gilt die Art, die der Übung zugewiesen ist. Ändern kannst du sie in der Übungsbibliothek."],
+  ] },
   { v: 520, date: '2027-01-02', items: [  // v520 (User 2027-01-02): exSlotRename/renameExercise vererben Art nur an frei getippte Namen, listKindFix
     ["Fehler behoben: Hast du im Plan den Namen einer Übung überschrieben, zum Beispiel Rudern Langhantel durch Rudern am Kabelzug, behielt die neue Übung die Art der alten und damit deren Wiederholungsbereich (6–8 statt 8–10). Jetzt gilt die Art der neuen Übung, auch in deinen bestehenden Plänen."],
   ] },
