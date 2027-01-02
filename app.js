@@ -210,6 +210,9 @@ function upgradeData(d) {
   if (!d.tour) d.tour = { seen: {}, off: false };       // Einführungen: gesehene Schritte (tour.js)
   if (!d.hintOff) d.hintOff = { all: false, ex: {}, low: {} };  // ausgeblendete Hinweise im Training (siehe bwHint)
   if (d.pauseAsked === undefined) d.pauseAsked = null;  // letztes Training, nach dem schon wegen einer Pause gefragt wurde
+  if (!Array.isArray(d.studios)) d.studios = [];        // v519: Studios [{ id, name }], ab 2 aktiv (studiosOn)
+  if (!d.studioSwaps || typeof d.studioSwaps !== 'object') d.studioSwaps = {};  // Studio -> { alter Name klein: neuer Name }
+  if (!d.dayStudio || typeof d.dayStudio !== 'object') d.dayStudio = {};        // Trainingstag -> zuletzt genutztes Studio
   if (d.home === undefined) d.home = null;              // Heim-Ausrüstung { db:[kg], kb:[kg], bands:[1–4], anchor, bar, bench 0/1/2, dip }
   if (!d.roundSkips) d.roundSkips = {};                 // Durchlauf (roundKey) -> [dayId, …]: in dieser Woche ausgelassene Tage                 // Zyklus -> { from, by }: Vergleich um die Verlängerung des Vorzyklus versetzt
   if (d.nutrition === undefined) d.nutrition = null;    // Ernährung: Phase, Angaben, Ziel (siehe nutrition.js)
@@ -694,11 +697,32 @@ function sessionsNewestFirst() {
 function lastEntry(name) {
   const k = nameKey(name);
   for (const s of sessionsNewestFirst()) {
+    if (!studioOk(s, name)) continue;  // v519: Maschinen/Kabelzüge je Studio
     const e = s.entries.find(en => nameKey(en.name) === k);
     if (e) return { date: s.date, dayName: s.dayName, sets: e.sets, result: e.result, deload: !!s.deload, ss: !!e.ss };
   }
   return null;
 }
+
+/* ---------- Studios (v519, User 2027-01-02) ----------
+   Wer in mehreren Studios trainiert: data.studios [{ id, name }], ab 2 Studios aktiv. Jedes Training merkt sich sein Studio
+   (session.studio), jeder Trainingstag das zuletzt genutzte (data.dayStudio) oder fest im Plan (day.studio). Gemerkte Tausche
+   je Studio (data.studioSwaps) setzt startDay gleich ein. Maschinen und Kabelzüge (studioSplit) rechnen nur mit Trainings
+   desselben Studios, alles andere (Lang-/Kurzhantel, Eigengewicht, Band) mit allen. Der Name der Übung bleibt überall gleich. */
+const studiosOn = () => Array.isArray(data.studios) && data.studios.length >= 2;
+const studioById = id => (data.studios || []).find(x => x.id === id) || null;
+const studioName = id => { const x = studioById(id); return x ? x.name : ''; };
+const sesStudio = s => s && s.studio && studioById(s.studio) ? s.studio : data.studios && data.studios[0] ? data.studios[0].id : null;
+const SPLIT_RX = /maschine|kabel|multipresse|beinpresse|hackenschmidt|pendulum|belt squat|latziehen|butterfly|beinstrecker|beinbeuger|t-bar|face pulls|wadenheben (stehend|sitzend)|schlitten|glute kickback/;
+function studioSplit(name) {
+  if (!studiosOn() || !name) return false;
+  const c = typeof customExercise === 'function' ? customExercise(name) : null;
+  const n = String(c && c.like ? c.like : name).toLowerCase();
+  return SPLIT_RX.test(n) && !isBandName(n);
+}
+// Studio, mit dem gerade gerechnet wird (laufendes Training); null = alle Trainings zählen
+const curStudio = () => studiosOn() && typeof draft !== 'undefined' && draft && draft.studio ? draft.studio : null;
+const studioOk = (s, name, st = curStudio()) => !st || !studioSplit(name) || sesStudio(s) === st;
 
 function toast(msg) {
   $toast.textContent = msg;
@@ -2751,7 +2775,7 @@ function findWeekEntry(name, dayId, match, occ = 1) {
     return occOf.get(s) === occ;
   };
   const cands = data.sessions
-    .filter(s => !s.deload)
+    .filter(s => !s.deload && studioOk(s, name))  // v519: Maschinen/Kabelzüge je Studio
     .map(s => ({ s, c: sessionCycle(s) }))
     .filter(x => match(x.c))
     .sort((a, b) => b.c.cycleStart.localeCompare(a.c.cycleStart)
@@ -2770,7 +2794,7 @@ function findWeekEntry(name, dayId, match, occ = 1) {
 function lastDayEntry(name, dayId) {
   const k = nameKey(name);
   for (const s of sessionsNewestFirst()) {
-    if (s.deload || s.dayId !== dayId) continue;
+    if (s.deload || s.dayId !== dayId || !studioOk(s, name)) continue;
     const e = s.entries.find(en => nameKey(en.name) === k);
     if (e) {
       const c = sessionCycle(s);
@@ -2841,7 +2865,7 @@ const previousWeekEntry = (name, dayId, ci) => ci.week < 2 ? null
 function weekFirstEntry(name, dayId, ci) {
   const k = nameKey(name);
   const first = data.sessions
-    .filter(s => s.dayId === dayId && !s.deload && sameCycleWeek(sessionCycle(s), ci))
+    .filter(s => s.dayId === dayId && !s.deload && sameCycleWeek(sessionCycle(s), ci) && studioOk(s, name))
     .sort((a, b) => a.date.localeCompare(b.date))
     .find(s => s.entries.some(e => nameKey(e.name) === k));
   if (!first) return null;
@@ -3300,10 +3324,10 @@ function pbScore(s, band) {
   return s.reps + (band ? (band - 1) * BAND_STEP_REPS : 0);
 }
 // Beste frühere Leistung je Ausführung aus den gespeicherten Trainings (vor dem Datum before, ohne das Training skipId)
-function pbBest(name, before = null, skipId = null) {
+function pbBest(name, before = null, skipId = null, studio = curStudio()) {  // v519: studio = Rekorde an Maschinen je Studio
   const k = nameKey(name), best = {};
   for (const ses of data.sessions) {
-    if (ses.id === skipId || (before && ses.date >= before)) continue;
+    if (ses.id === skipId || (before && ses.date >= before) || !studioOk(ses, name, studio)) continue;
     ses.entries.forEach((e, ei) => {
       if (nameKey(e.name) !== k) return;
       const band = e.target && e.target.band;
@@ -3359,7 +3383,7 @@ const FPB_TAG = ' <span class="pb-tag fpb" title="Vorermüdet und auf frisch umg
 const setsWithPb = (sets, flags, fflags = [], name) => sets.map((x, i) => fmtSet(x, name) + (flags[i] ? PB_TAG : fflags[i] ? FPB_TAG : '')).join('<br>');
 // Sterne für ein gespeichertes Training (Verlauf, Training ansehen)
 function sessionPbHtml(s, e) {
-  const best = pbBest(e.name, s.date, s.id), band = e.target && e.target.band;
+  const best = pbBest(e.name, s.date, s.id, studiosOn() ? sesStudio(s) : null), band = e.target && e.target.band;
   const abs = pbFlags(e.sets, best, band);
   return setsWithPb(e.sets, abs, pbFatFlags(e.sets, best, band, sessionFat(s, s.entries.indexOf(e)), abs), e.name);
 }
@@ -4867,6 +4891,8 @@ const views = {
     back: p => p.choice ? ['cyclechoice', { id: p.id, ...p.choice }] : ['start', {}] },
   cyclechoice: { title: 'Neuer Zyklus',  tab: 'start', back: 'start', render: renderCycleChoice, cancel: () => CANCEL_START },
   pausecheck: { title: 'Wieder da', tab: 'start', back: 'start', render: p => renderPauseCheck(p) },
+  studios:   { title: 'Studios', tab: 'plan', back: 'plan', render: () => renderStudios() },  // v519
+  studioassign: { title: 'Studios', tab: p => p && p.back === 'start' ? 'start' : 'plan', back: p => [p && p.back || 'plan', {}], render: p => renderStudioAssign(p) },
   cyclefeel: { title: 'Neuer Zyklus', tab: 'start', back: 'start', render: p => renderCycleFeel(p) },
   entryweek: { title: 'Neuer Plan',      tab: 'start', back: 'start', render: renderEntryWeek, cancel: () => CANCEL_START },
   data:     { title: 'Optionen',      tab: 'data',    render: renderData, after: () => { showAppVersion(); storageInfoFill(); persistFill(); } },
@@ -5536,7 +5562,7 @@ function renderStart() {
     const est = estDuration(day, ci.week, activePlan(), ci.deload || hxLight());
     const estTxt = !est ? '' : limit && est > limit ? `⏱ gekürzt auf ca. ${fmtDur(limit)} (sonst ${estText(est)})` : estText(est);
     const info = `${day.exercises.length} Übung${day.exercises.length === 1 ? '' : 'en'}` + (estTxt ? ` | ${estTxt}` : '') +
-      (last ? ` | zuletzt ${fmtDate(last.date)}` : '') + (dur ? ` | ⏱ ${fmtDur(dur)}` : '');
+      (last ? ` | zuletzt ${fmtDate(last.date)}` : '') + (dur ? ` | ⏱ ${fmtDur(dur)}` : '') + (studiosOn() ? ` | 📍 ${studioName(startStudio(day, false))}` : '');
     const next = day === nextDay;
     return `<button class="btn nav day-btn ${next ? 'next' : ''} ${done ? 'done' : ''} ${skipped ? 'skipped' : ''}" data-action="start-day" data-id="${day.id}">
       <span class="day-no">${skipped ? '⏭' : done ? '✓' : dayNoText(i)}</span>
@@ -5558,7 +5584,7 @@ function renderStart() {
     // v246 (User 2026-11-14): „Wenig Zeit?“ hängt direkt am nächsten Trainingstag (ohne nächsten Tag wie bisher unten)
     // v272 (User 2026-11-14): Reihenfolge der Tage auch hier dauerhaft ändern (wie im Plan-Reiter, planDayOrderHtml)
     + (planDayOrder && data.days.length > 1 ? planDayOrderHtml()
-      : data.days.map((d, i) => dayBtn(d, i) + (d === nextDay && !draft ? `<div class="tl-attach">${timeLimitHtml()}</div>` : '')).join('')
+      : data.days.map((d, i) => dayBtn(d, i) + (d === nextDay && !draft ? `<div class="tl-attach">${timeLimitHtml()}${studioChipHtml(d)}</div>` : '')).join('')
         + (data.days.length > 1 ? '<button class="btn outline center pday-order-btn" data-action="pday-order">⇅ Reihenfolge der Tage ändern</button>' : '')
         + (data.days.some(d => d.exercises.some(e => e.name.trim())) ? `<p class="hint est-note">⏱ Die Zeiten sind geschätzt, mit Aufwärmen${durFactor() !== 1 ? ', und an deine bisherigen Trainingszeiten angepasst' : ''}. ${EST_MORE}</p>` : ''));
   const tlAttached = !draft && !!nextDay;
@@ -5690,6 +5716,7 @@ function renderTraining() {
     ? `<p class="sub">${fmtDate(draft.date, true)}<br>Trag nach jedem Satz ein, was du geschafft hast${feat('tr-rir-input')
       ? ' und wie viele Wdh. noch im Tank waren' : ' und tippe an, wie er sich angefühlt hat'}. Damit gilt der Satz als erledigt.</p>`
     : `<p class="sub">${fmtDate(draft.date, true)}</p>` + entryHelpHtml() + prefatHelpHtml();
+  h += studioTrLine();  // v519
   h += setnoHelpHtml();  // v508: stand bis dahin als Hinweis am Ende der Seite
   // v416 (User 2026-11-30): kein Progressions-Knopf mehr im Training; Steigerung an/aus gibt es nur noch im Plan
 
@@ -5787,7 +5814,9 @@ function renderTraining() {
         <button class="icon-btn" data-action="comment-dismiss" data-sid="${lastComment.sessionId}"
           data-name="${esc(en.name)}" aria-label="Hinweis ausblenden">✕</button></div>`;
     }
-    if (en.replacedFrom) h += `<p class="last">statt ${esc(en.replacedFrom)}</p>`;
+    if (en.replacedFrom) h += `<p class="last">statt ${esc(en.replacedFrom)}${en.studioSwap && draft.studio ? ` <span class="studio-tag">📍 ${esc(studioName(draft.studio))}</span>
+      <button class="link-btn studio-back" data-action="studio-unswap" data-ei="${ei}">↩ zurück</button>` : ''}</p>`;
+    if (studioFirstHere(en.name)) h += `<p class="last studio-first">📍 Erstes Mal in ${esc(studioName(draft.studio))} an diesem Gerät. Die Gewichte aus dem anderen Studio zählen hier nicht, taste dich an das passende Gewicht heran.</p>`;
     if (last && (last.ss || pr) && last.ss !== !!pr) h += `<p class="last ss-last">🔗 Letztes Mal ${last.ss ? 'im Supersatz' : 'einzeln'} trainiert</p>`;
     if (en.replacing) h += renderReplace(en, ei);
     const bandEx = body && en.target && en.target.band;
@@ -6138,6 +6167,7 @@ function renderPlan() {
     if (data.days.length > 1) h += '<button class="btn outline center pday-order-btn" data-action="pday-order">⇅ Reihenfolge der Tage ändern</button>';
   }
   if (active.equip === 'home') h += homeEqCard();
+  else h += studioCardHtml();  // v519
   if (data.days.some(d => estDuration(d, 1, active))) {
     h += `<p class="hint explain">Geschätzte Trainingsdauer: je Satz 1 Minute, dazu Pause nach jedem Satz: Grundübungen 4, normale Übungen 3,
       Isolationsübungen 2 Minuten${ssOn() ? '; im Supersatz 2 Minuten nach jedem Satz, bei zwei Isolationsübungen 90 Sekunden' : ''}.
@@ -6726,6 +6756,7 @@ function renderDay({ id }) {
       .filter(([t]) => t || feat('day-free') || !dayIntensity(day)).map(([t, label]) =>
       `<button class="vchip ${(dayIntensity(day) && okRange(day.repRange) ? 'custom' : dayIntensity(day) || '') === t ? 'on' : ''}" data-action="day-type" data-t="${t}">${label}</button>`).join('')}
     </div>${dayIntensity(day) && okRange(day.repRange) ? rangeInputHtml('day', day.repRange) : ''}` : ''}
+    ${studioDayRowHtml(day)}
     ${!feat('day-reprange') ? '<p class="hint explain">Sätze, Wiederholungen und Gewichte rechnet die App automatisch aus.</p>' : dayFold('help', 'ⓘ Erklärung: Niedrig, Hoch, Eigener, Frei', `<div class="card day-help"><p class="hint explain">${dayIntensity(day) && okRange(day.repRange)
       ? 'Eigener Bereich: gilt für alle Übungen dieses Tages. Einzelne Übungen kannst du darunter abweichend einstellen. Sätze und Tank rechnet die App weiter automatisch. Gestartet wird am unteren Ende, über dem oberen Ende gibt es die nächste Gewichtsstufe.'
       : dayIntensity(day)
@@ -7544,6 +7575,7 @@ function renderSession({ id, fresh, edit, week }) {
   const progNote = s.progression ? ` | ${progOffText(s.progression)}` : '';
   const cyc = s.cycleStart ? `<span>Zyklus ${cycNoOf(s)}</span>${s.light ? '' : ` | <span>${s.deload ? 'Deload-Woche' : weekLabel(s.week || 1)}</span>`}<br>` : '';  // v408: Zyklus und Woche oben
   let h = top + `<p class="sub">${cyc}${fmtDate(s.date, true)}<br>${esc(s.dayName)}${s.light ? ' | leichtes Training in der Wettkampf-Woche (keine Steigerung)' : s.deload ? (s.cycleStart ? ' | keine Steigerung' : ' | Deload-Woche (keine Steigerung)') : progNote}` +
+    (studiosOn() ? `<br>📍 ${esc(studioName(sesStudio(s)))}` : '') +  // v519
     (s.readiness ? `<br>Tagesform: ${readinessText(s.readiness)}` : '') + (s.timeLimit ? `<br>⏱ auf ${s.timeLimit} min gekürzt` : '') +
     (s.mob && typeof mobSessionText === 'function' && mobSessionText(s) ? `<br>🤸 Mobility: ${esc(mobSessionText(s))}` : '') + '</p>' +
     `${feat('session-edit') ? `<button class="btn outline" data-action="se-edit" data-id="${s.id}">✎ Training bearbeiten</button>` : ''}<ul class="list">`;
@@ -7943,6 +7975,12 @@ function dataSecHtml() {
 // Einträge: [Text, feat?] – feat blendet aus, was im Modus nicht zu sehen ist ('!x' = nur, wenn x NICHT sichtbar).
 // data.seenV = zuletzt gesehene Version; neu Angefangene sehen nichts, bisherige Nutzer beim ersten Mal alles ab v197.
 const CHANGES = [
+  { v: 519, date: '2027-01-02', items: [  // v519 (User 2027-01-02): Studios (studioSwaps, dayStudio, studioSplit)
+    ["Neu: mehrere Studios. Unter Plan legst du mit „+ Anderes Studio“ ein zweites Studio an. Die App fragt dann einmal, wo du deine Trainingstage bisher gemacht hast, und du kannst jeden Tag fest mit einem Studio verknüpfen."],
+    ["Ein Trainingstag startet in dem Studio, in dem du ihn zuletzt gemacht hast. Wechseln kannst du auf der Startseite oder im Training mit 📍."],
+    ["Ersetzt du im Training eine Übung, fragt die App, ob der Tausch nur heute oder immer in diesem Studio gilt. Gemerkte Tausche setzt sie beim nächsten Mal gleich ein."],
+    ["Maschinen und Kabelzüge führt die App je Studio getrennt, auch im Verlauf. Lang- und Kurzhanteln gelten überall gleich."],
+  ] },
   { v: 518, date: '2027-01-02', items: [  // v518: Ersetzen im Training nimmt den Wdh.-Bereich der neuen Übung
     ["Fehler behoben: Ersetzt du im Training eine Übung, gilt jetzt der Wiederholungsbereich der neuen Übung. Vorher blieb der Bereich der alten stehen, zum Beispiel 6–8 Wdh. einer Grundübung beim Rudern am Kabelturm."],
   ] },
@@ -9247,8 +9285,10 @@ function startDay(id, readiness = { sleptWell: true, stress: false }) {
   }
   const mc = !dl && !own && readiness.mc ? readiness.mc : null;
   skipRoundFor = null;
+  const studio = startStudio(day);  // v519
   draft = {
     dayId: day.id,
+    ...(studio ? { studio } : {}),
     dayName: day.name,
     date: new Date().toISOString(),
     deload: dl && !own,
@@ -9268,7 +9308,9 @@ function startDay(id, readiness = { sleptWell: true, stress: false }) {
     entries: [],
   };
   // erst nach dem Anlegen von draft, weil setupEntry die Zykluswoche aus draft liest
-  draft.entries = draftEntries(day);
+  const vday = studioDay(day, studio);  // v519: gemerkte Tausche dieses Studios gleich einsetzen
+  draft.entries = draftEntries(vday);
+  studioMark(vday);
   draft.mob = typeof mobDay === 'function' ? mobDay(day).map(m => ({ id: m.id, sets: m.sets || 1, done: 0 })) : [];  // v355
   // Zyklus „stark eingeschränkt“: 1 Satz weniger bei Übungen mit mindestens 3 Sätzen (User-Regel 2026-11-09)
   if (mc && mc.cut) {
@@ -9344,7 +9386,7 @@ function draftEntries(day) {
     // (Deload: Sätze der letzten Woche, werden dort halbiert)
     const fixedSets = auto.has(ex.id);
     const sets = fixedSets ? auto.get(ex.id) : setsForWeek(ex, draft.deload ? bw : setsWeek, bw, adapt);
-    const target = { sets, fixedSets, reps: repsFor(day, ex), repHi: repHiFor(day, ex), ...limitsTarget(ex), rir, rirText, max10: ex.max10, step: stepFor(ex), weights: weightsFor(ex.name), ...(ex.amrap ? { amrap: true } : {}), ...(schemeOn(ex) ? { topN: topNOf(ex) } : {}),
+    const target = { sets, fixedSets, reps: repsFor(day, ex), repHi: repHiFor(day, ex), ...limitsTarget(ex), rir, rirText, max10: studioFirstHere(ex.name) ? null : ex.max10, step: stepFor(ex), weights: weightsFor(ex.name), ...(ex.amrap ? { amrap: true } : {}), ...(schemeOn(ex) ? { topN: topNOf(ex) } : {}),
       fat: draft.own ? 0 : preFatigue(nList, xi) };
     if (!draft.deload && !prog.load) target.hold = true;  // Gewicht/Wdh. vom letzten Mal halten
     if (adapt) target.noLoadUp = true;  // Diät/Minicut angepasst: Gewicht nicht steigern, höchstens 1 Wdh. mehr
@@ -9822,8 +9864,9 @@ function rebuildEntry(en, target) {
 }
 
 // Übung im laufenden Training gegen eine andere tauschen (Plan bleibt unverändert)
-function replaceExercise(en, name, max10) {
-  const original = en.replacedFrom || en.name;
+function replaceExercise(en, name, max10, quiet = false) {
+  const original = en.replacedFrom || en.name, wasSwap = !!en.studioSwap;
+  en.studioSwap = false;
   const ex = planExercise(name);
   const plan = en.plan || en.target;  // Ziel laut Plan (ohne Deload-/Intro-Anpassung)
   en.name = name;
@@ -9834,6 +9877,7 @@ function replaceExercise(en, name, max10) {
   const nx = ex || { name, kind: null };
   const rr = day && repRangeFor(day, nx) ? { reps: repsFor(day, nx), repHi: repHiFor(day, nx), repLimits: undefined, wMax: undefined, ...limitsTarget(nx) } : {};
   rebuildEntry(en, { ...plan, ...rr, max10, step: stepFor(ex || { name, step: null }), weights: weightsFor(name) });
+  if (!quiet) studioSwapAsk(en, original, wasSwap);  // v519
 }
 
 // Ergebnis einer Übung fürs nächste Mal, gemessen am ersten normalen Satz (null, wenn Werte fehlen).
@@ -9925,6 +9969,7 @@ function saveTraining() {
 
   const session = { id: uid(), dayId: draft.dayId, dayName: draft.dayName, date: draft.date, entries };
   if (draft.deload) session.deload = true;
+  if (studiosOn() && draft.studio) { session.studio = draft.studio; data.dayStudio[draft.dayId] = draft.studio; }  // v519
   if ((draft.mob || []).some(m => m.done)) session.mob = draft.mob.filter(m => m.done).map(m => ({ id: m.id, done: m.done }));  // v355
   else if (!prog.volume || !prog.load) session.progression = { volume: prog.volume, load: prog.load };
   if (draft.light) session.light = true;  // Hyrox-Wettkampf-Woche: leicht, aber keine Deload-Woche (dlSession)
@@ -10089,6 +10134,9 @@ function importData(file) {
       seenV: d.seenV, reviewHidden: d.reviewHidden, wrapHidden: d.wrapHidden, holdHintSeen: d.holdHintSeen, foldHintSeen: d.foldHintSeen, moveHintSeen: d.moveHintSeen,
       lookV: d.lookV, lookV2: d.lookV2, unitV: d.unitV, renamedInt: d.renamedInt, hackKindFix2: d.hackKindFix2,  // v509: Marke der Umstellung v496/v497
       reminder: d.reminder && typeof d.reminder === 'object' ? d.reminder : undefined, storeMoveSnooze: d.storeMoveSnooze,  // v511
+      studios: Array.isArray(d.studios) ? d.studios.filter(x => x && x.id && x.name) : [], studioSince: d.studioSince,  // v519
+      studioSwaps: d.studioSwaps && typeof d.studioSwaps === 'object' && !Array.isArray(d.studioSwaps) ? d.studioSwaps : {},
+      dayStudio: d.dayStudio && typeof d.dayStudio === 'object' && !Array.isArray(d.dayStudio) ? d.dayStudio : {},
       measures: Array.isArray(d.measures) ? d.measures : [],
       painLog: Array.isArray(d.painLog) ? d.painLog : [],
       photoCfg: d.photoCfg && typeof d.photoCfg === 'object' ? d.photoCfg : undefined,  // nur Einstellungen – Fotos selbst haben eine eigene Sicherung
@@ -13315,4 +13363,250 @@ actions['fig-anim'] = el => {
   saveData();
   el.textContent = figAnimPaused() ? '▶' : '❚❚';
   el.setAttribute('aria-label', figAnimPaused() ? 'Bewegung abspielen' : 'Bewegung anhalten');
+};
+
+/* ---------- Studios (v519, User 2027-01-02): Auswahl, Tausche, Zuordnung ---------- */
+// Studio, in dem ein Trainingstag startet: einmalig gewählt (data.studioPick) > fest im Plan > zuletzt genutzt > erstes
+function startStudio(day, consume = true) {
+  if (!studiosOn() || !day) return null;
+  const ok = id => id && studioById(id) ? id : null;
+  const pk = data.studioPick && data.studioPick.dayId === day.id ? ok(data.studioPick.id) : null;
+  if (consume && data.studioPick && data.studioPick.dayId === day.id) delete data.studioPick;
+  return pk || ok(day.studio) || ok(data.dayStudio[day.id]) || data.studios[0].id;
+}
+// Trainingstag mit den gemerkten Tauschen des Studios (Kopie, der Plan bleibt unverändert)
+function studioDay(day, st) {
+  const sw = st && data.studioSwaps[st];
+  if (!sw || !Object.keys(sw).length) return day;
+  return { ...day, exercises: day.exercises.map(ex => {
+    const to = ex.name.trim() && sw[nameKey(ex.name)];
+    if (!to || nameKey(to) === nameKey(ex.name)) return ex;
+    const x = { ...ex, name: to, kind: null, group: EXERCISE_GROUPS.has(nameKey(to)) ? null : groupOf(ex), repRange: null, repLimits: null,
+      wMax: null, variant: '', step: null, band: null, max10: knownMax10(to), studioFrom: ex.name.trim() };
+    delete x.tech; delete x.vSets;
+    return x;
+  }) };
+}
+function studioMark(vday) {
+  const vx = vday.exercises.filter(e => e.name.trim());
+  draft.entries.forEach((en, i) => { if (vx[i] && vx[i].studioFrom && nameKey(vx[i].name) === nameKey(en.name)) { en.replacedFrom = vx[i].studioFrom; en.studioSwap = true; } });
+}
+// Maschine/Kabelzug zum ersten Mal in diesem Studio (anderswo schon trainiert)
+function studioFirstHere(name) {
+  const st = curStudio();
+  if (!st || !studioSplit(name)) return false;
+  const k = nameKey(name), has = s => s.entries.some(e => nameKey(e.name) === k);
+  return !data.sessions.some(s => has(s) && sesStudio(s) === st) && data.sessions.some(has);
+}
+const studioDone = () => !!draft && draft.entries.some(en => en.sets.some(isDone));
+function studioTrLine() {
+  if (!studiosOn() || !draft || !draft.studio) return '';
+  const nm = esc(studioName(draft.studio));
+  return `<p class="sub studio-line">📍 ${studioDone() ? nm : `<button class="link-btn" data-action="studio-pick" data-ctx="tr">${nm} ▾</button>`}</p>`;
+}
+function studioChipHtml(day) {
+  if (!hasActivePlan() || ownPlan() || activePlan().equip === 'home') return '';
+  return studiosOn()
+    ? `<button class="vchip studio-chip" data-action="studio-pick" data-day="${day.id}">📍 ${esc(studioName(startStudio(day, false)))} ▾</button>`
+    : `<button class="link-btn studio-chip" data-action="studio-pick" data-day="${day.id}">📍 Anderes Studio?</button>`;
+}
+const studioAddLabel = () => (data.studios || []).length >= 2 ? '+ Weiteres Studio' : '+ Anderes Studio';
+function studioCardHtml() {
+  if (ownPlan()) return '';
+  return `<div class="card per-week studio-card"><p class="per-week-title">📍 Studios</p>
+    <p class="hint">${studiosOn() ? esc(data.studios.map(x => x.name).join(', '))
+      : 'Du trainierst in mehreren Studios? Dann merkt sich die App je Studio, welche Übungen du tauschst, und führt die Gewichte an Maschinen und Kabelzügen getrennt.'}</p>
+    <button class="btn outline" data-action="${studiosOn() ? 'studios-open' : 'studio-new'}">${studiosOn() ? 'Studios verwalten' : studioAddLabel()}</button></div>`;
+}
+function studioDayRowHtml(day) {
+  if (!studiosOn()) return '';
+  const cur = day.studio && studioById(day.studio) ? day.studio : '';
+  return `<div class="variants plan daytype studio-row"><span>Studio</span>${[['', 'automatisch'], ...data.studios.map(x => [x.id, x.name])].map(([id, l]) =>
+    `<button class="vchip ${cur === id ? 'on' : ''}" data-action="day-studio" data-s="${id}">${esc(l)}</button>`).join('')}</div>
+    <p class="hint explain">${cur ? 'Dieser Tag startet immer in diesem Studio. Wechseln kannst du für ein einzelnes Training auf der Trainingsseite.'
+      : 'Automatisch: Der Tag startet in dem Studio, in dem du ihn zuletzt gemacht hast.'}</p>`;
+}
+// Studio für einen Tag wählen (Startseite) bzw. im laufenden Training wechseln (nur ohne eingetragene Sätze)
+function studioSet(dayId, id, ctx) {
+  const day = findDay(dayId);
+  if (ctx === 'tr' && draft) {
+    if (studioDone()) { draft.studio = draft.studio || id; saveDraft(); render(); alert('Es sind schon Sätze eingetragen. Das Studio gilt ab dem nächsten Training.'); data.dayStudio[dayId] = id; saveData(); return; }
+    data.studioPick = { dayId, id };
+    const r = draft.readiness;
+    draft = null; saveDraft(); saveData();
+    startDay(dayId, r);
+    return;
+  }
+  if (!day) return;
+  if (day.studio && day.studio !== id) data.studioPick = { dayId, id };  // fest verknüpft: nur für das nächste Training
+  else { data.dayStudio[dayId] = id; delete data.studioPick; }
+  saveData(); render();
+}
+async function studioPickDlg(dayId, ctx) {
+  const list = data.studios || [];
+  const cur = ctx === 'tr' ? draft && draft.studio : startStudio(findDay(dayId), false);
+  const v = await uiDialog(studiosOn()
+    ? { title: 'In welchem Studio trainierst du?', msg: ctx === 'tr' ? 'Gilt für dieses Training.' : 'Gilt für das nächste Training dieses Tages.',
+        choices: [{ label: 'Abbrechen', value: null }, ...list.map(x => ({ label: (x.id === cur ? '✓ ' : '') + x.name, value: x.id })), { label: studioAddLabel(), value: '__new' }] }
+    : { title: 'Anderes Studio', msg: 'Trainierst du auch in einem anderen Studio? Dann merkt sich die App je Studio, welche Übungen du dort tauschst, und führt die Gewichte an Maschinen und Kabelzügen getrennt. Lang- und Kurzhanteln gelten überall gleich.',
+        choices: [{ label: 'Abbrechen', value: null }, { label: studioAddLabel(), value: '__new', primary: true }] });
+  if (v === '__new') { studioNew(dayId, ctx); return; }
+  if (!v || v === cur) return;
+  studioSet(dayId, v, ctx);
+}
+async function studioNew(dayId = null, ctx = 'plan') {
+  const first = !studiosOn();
+  const name = await uiDialog({ title: first ? 'Anderes Studio' : 'Weiteres Studio', msg: 'Wie heißt das Studio?', input: { placeholder: 'z. B. Fitnessland' }, ok: 'Anlegen', cancel: 'Abbrechen' });
+  const nm = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!nm) return;
+  if ((data.studios || []).some(x => x.name.toLowerCase() === nm.toLowerCase())) { alert(`„${nm}“ gibt es schon.`); return; }
+  if (!data.studios.length) data.studios.push({ id: uid(), name: tr('Mein Studio') });
+  const id = uid();
+  data.studios.push({ id, name: nm });
+  saveData();
+  const back = ctx === 'plan' ? 'plan' : 'start';
+  if (first && data.sessions.length) {
+    data.studioSince = new Date().toISOString();  // Trainings davor ordnet die Frage je Trainingstag zu
+    saStart({ first: true, dayId, newId: id, ctx, back });
+    return;
+  }
+  if (first) data.studioSince = new Date().toISOString();
+  if (dayId) studioSet(dayId, id, ctx); else render();
+  toast(`Studio „${nm}“ angelegt ✔`);
+}
+// Frage „Wo hast du deine Trainingstage bisher gemacht?“ (je Tag, optional fest verknüpfen)
+let saState = null;
+function saInit(p) {
+  const first = data.studios[0].id;
+  saState = { pick: {}, fix: {}, name0: data.studios[0].name };
+  for (const d of data.days) {
+    const last = sessionsNewestFirst().find(s => s.dayId === d.id && s.studio && studioById(s.studio));
+    saState.pick[d.id] = p.first ? first : (last ? last.studio : data.dayStudio[d.id] && studioById(data.dayStudio[d.id]) ? data.dayStudio[d.id] : first);
+    saState.fix[d.id] = !!(d.studio && studioById(d.studio));
+    if (saState.fix[d.id]) saState.pick[d.id] = d.studio;
+  }
+}
+function saStart(p) { saInit(p); go('studioassign', p); }
+function renderStudioAssign(p) {
+  if (!saState) saInit(p);
+  const days = data.days.filter(d => d.exercises.some(e => e.name.trim()));
+  return `<div class="card wiz-q">
+      <div class="wiz-q-head"><span class="wiz-q-icon" aria-hidden="true">📍</span><h2>Wo hast du deine Trainingstage bisher gemacht?</h2></div>
+      <p class="hint wiz-q-explain">Die App ordnet deine bisherigen Gewichte an Maschinen und Kabelzügen dem richtigen Studio zu. Lang- und Kurzhanteln gelten überall gleich.</p>
+      ${p.first ? `<label class="lbl">Dein bisheriges Studio heißt
+        <input class="inp" type="text" data-field="studio-name0" value="${esc(saState.name0)}"></label>` : ''}
+      ${days.map(d => `<div class="studio-day"><p class="per-week-title">${esc(d.name)}</p>
+        <div class="variants plan">${data.studios.map(x => `<button class="vchip ${saState.pick[d.id] === x.id ? 'on' : ''}" data-action="sa-pick" data-day="${d.id}" data-s="${x.id}">${esc(x.id === data.studios[0].id && p.first ? saState.name0 || x.name : x.name)}</button>`).join('')}</div>
+        <div class="variants plan"><button class="vchip ${saState.fix[d.id] ? 'on' : ''}" data-action="sa-fix" data-day="${d.id}">immer in diesem Studio</button></div></div>`).join('')}
+      <p class="hint">„Immer in diesem Studio“: Der Tag startet immer dort. Ohne Haken startet er dort, wo du ihn zuletzt gemacht hast.</p>
+    </div>
+    <button class="btn primary" data-action="sa-save">Speichern</button>`;
+}
+function saSave(p) {
+  const st = saState, first = data.studios[0].id, since = data.studioSince || null;
+  if (p.first) data.studios[0].name = String(st.name0 || '').trim() || tr('Mein Studio');
+  for (const d of data.days) {
+    const id = st.pick[d.id] && studioById(st.pick[d.id]) ? st.pick[d.id] : first;
+    data.dayStudio[d.id] = id;
+    d.studio = st.fix[d.id] ? id : null;
+  }
+  // Trainings vor dem zweiten Studio: je Trainingstag zuordnen (spätere behalten ihr Studio)
+  for (const s of data.sessions) {
+    if (since && s.date >= since && s.studio) continue;
+    s.studio = findDay(s.dayId) && st.pick[s.dayId] && studioById(st.pick[s.dayId]) ? st.pick[s.dayId] : (s.studio && studioById(s.studio) ? s.studio : first);
+  }
+  saState = null;
+  saveData();
+  if (p.dayId && p.newId) { if (p.ctx !== 'tr') go(p.back || 'start'); studioSet(p.dayId, p.newId, p.ctx); }
+  else go(p.back || 'plan');
+  toast('Studios gespeichert ✔');
+}
+// Verwaltung: umbenennen, löschen, gemerkte Tausche, Zuordnung der bisherigen Trainings
+function renderStudios() {
+  const list = data.studios || [];
+  return list.map(x => {
+    const sw = Object.entries(data.studioSwaps[x.id] || {});
+    return `<div class="card studio-box"><div class="studio-head"><h2>📍 ${esc(x.name)}</h2>
+        <button class="link-btn" data-action="studio-rename" data-s="${x.id}">✎ Umbenennen</button></div>
+      <p class="per-week-title">Gemerkte Tausche</p>
+      ${sw.length ? `<ul class="list studio-swaps">${sw.map(([from, to]) => `<li class="bw-row"><span>${esc(to)} <small>statt ${esc(exDispName(from))}</small></span>
+        <button class="icon-btn" data-action="studio-swap-del" data-s="${x.id}" data-k="${esc(from)}" aria-label="Tausch löschen">✕</button></li>`).join('')}</ul>`
+        : '<p class="hint">Noch keine. Ersetzt du im Training eine Übung, kannst du den Tausch für dieses Studio merken.</p>'}
+      ${list.length > 1 ? `<button class="btn outline danger" data-action="studio-del" data-s="${x.id}">Studio löschen</button>` : ''}</div>`;
+  }).join('') + `<button class="btn center" data-action="studio-new">${studioAddLabel()}</button>
+    ${data.sessions.length ? '<button class="btn outline center" data-action="studio-reassign">Bisherige Trainings zuordnen</button>' : ''}
+    <p class="hint explain">Der Name einer Übung bleibt überall gleich. An Maschinen und Kabelzügen rechnet die App nur mit den Trainings aus demselben Studio, bei Lang- und Kurzhanteln, Eigengewicht und Bändern mit allen.</p>`;
+}
+// Name einer Übung aus dem gespeicherten Schlüssel (klein geschrieben) zurückholen
+function exDispName(k) {
+  const e = libEntry(k);
+  if (e) return e.name;
+  for (const d of data.days) for (const ex of d.exercises) if (nameKey(ex.name) === k) return ex.name.trim();
+  return k;
+}
+// Nach „Ersetzen“ im Training: nur heute oder immer in diesem Studio? Zurück zur Planübung: gemerkten Tausch löschen?
+async function studioSwapAsk(en, original, wasSwap) {
+  if (!studiosOn() || !draft || !draft.studio || !original) return;
+  const st = draft.studio, nm = studioName(st), k = nameKey(original), sw = data.studioSwaps[st] || {};
+  if (!en.replacedFrom) {  // wieder die Übung aus dem Plan
+    if (!sw[k]) return;
+    const v = await uiDialog({ msg: `„${original}“ auch künftig in ${nm}?`, choices: [{ label: 'Nur heute', value: 'once' }, { label: 'Tausch löschen', value: 'del', primary: true }] });
+    if (v === 'del') { delete sw[k]; saveData(); toast(`Tausch für ${nm} gelöscht`); }
+    return;
+  }
+  if (sw[k] && nameKey(sw[k]) === nameKey(en.name)) { en.studioSwap = true; saveDraft(); render(); return; }
+  const v = await uiDialog({ msg: `„${en.name}“ statt „${original}“: nur heute oder jedes Mal, wenn du in ${nm} trainierst?`,
+    choices: [{ label: 'Nur heute', value: 'once' }, { label: `Immer in ${nm}`, value: 'always', primary: true }] });
+  if (v !== 'always' || !draft) { if (wasSwap && sw[k]) { /* gemerkter Tausch bleibt, heute eine andere Übung */ } return; }
+  data.studioSwaps[st] = { ...sw, [k]: en.name };
+  en.studioSwap = true;
+  saveData(); saveDraft(); render();
+  toast(`Gemerkt: in ${nm} immer „${en.name}“`);
+}
+
+actions['studio-pick'] = el => studioPickDlg(el.dataset.ctx === 'tr' ? draft && draft.dayId : el.dataset.day, el.dataset.ctx || 'start');
+actions['studio-new'] = () => studioNew(null, 'plan');
+actions['studios-open'] = () => go('studios');
+actions['studio-reassign'] = () => saStart({ first: false, back: 'studios' });
+actions['day-studio'] = el => { const d = findDay(current.params.id); if (!d) return; d.studio = el.dataset.s || null; if (d.studio) data.dayStudio[d.id] = d.studio; saveData(); render(); };
+actions['sa-pick'] = el => { saState.pick[el.dataset.day] = el.dataset.s; render(); };
+actions['sa-fix'] = el => { saState.fix[el.dataset.day] = !saState.fix[el.dataset.day]; render(); };
+actions['sa-save'] = () => saSave(current.params || {});
+actions['studio-rename'] = async el => {
+  const x = studioById(el.dataset.s); if (!x) return;
+  const v = await uiDialog({ title: 'Studio umbenennen', msg: 'Neuer Name:', input: { value: x.name }, ok: 'Speichern', cancel: 'Abbrechen' });
+  const nm = String(v || '').trim().replace(/\s+/g, ' ');
+  if (!nm || nm === x.name) return;
+  if (data.studios.some(y => y !== x && y.name.toLowerCase() === nm.toLowerCase())) { alert(`„${nm}“ gibt es schon.`); return; }
+  x.name = nm; saveData(); render();
+};
+actions['studio-del'] = el => {
+  const x = studioById(el.dataset.s); if (!x || data.studios.length < 2) return;
+  const rest = data.studios.filter(y => y !== x), to = rest[0];
+  if (!askOk(`Studio „${x.name}“ löschen?\n\nSeine Trainings zählen danach zu „${to.name}“, die gemerkten Tausche fallen weg.`)) return;
+  for (const s of data.sessions) if (s.studio === x.id) s.studio = to.id;
+  for (const d of data.days) if (d.studio === x.id) d.studio = null;
+  for (const k of Object.keys(data.dayStudio)) if (data.dayStudio[k] === x.id) data.dayStudio[k] = to.id;
+  delete data.studioSwaps[x.id];
+  if (data.studioPick && data.studioPick.id === x.id) delete data.studioPick;
+  data.studios = rest;
+  if (draft && draft.studio === x.id) { draft.studio = studiosOn() ? to.id : null; saveDraft(); }
+  saveData(); render();
+};
+actions['studio-swap-del'] = el => { const sw = data.studioSwaps[el.dataset.s]; if (sw) { delete sw[el.dataset.k]; saveData(); render(); } };
+actions['studio-unswap'] = async el => {
+  const en = draft && draft.entries[el.dataset.ei]; if (!en || !en.replacedFrom) return;
+  const nm = studioName(draft.studio), orig = en.replacedFrom;
+  const v = await uiDialog({ msg: `Heute wieder „${orig}“?`, choices: [{ label: 'Abbrechen', value: null }, { label: 'Nur heute', value: 'once' }, { label: `Tausch für ${nm} löschen`, value: 'del', primary: true }] });
+  if (!v) return;
+  if (en.sets.some(s => s.touched) && !(await uiConfirm('Bereits eingetragene Sätze dieser Übung gehen verloren. Trotzdem zurücktauschen?'))) return;
+  if (v === 'del') { const sw = data.studioSwaps[draft.studio]; if (sw) delete sw[nameKey(orig)]; saveData(); }
+  replaceExercise(en, orig, knownMax10(orig), true);
+  saveDraft(); render();
+};
+fields['studio-name0'] = el => {
+  if (!saState) return;
+  saState.name0 = el.value;
+  const id = data.studios[0] && data.studios[0].id;  // Knöpfe des ersten Studios gleich mitbenennen
+  document.querySelectorAll(`[data-action="sa-pick"][data-s="${id}"]`).forEach(b => { b.textContent = el.value.trim() || data.studios[0].name; });
 };

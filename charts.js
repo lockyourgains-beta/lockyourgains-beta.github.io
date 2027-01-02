@@ -10,7 +10,7 @@ const RANGES = [['1M', 30], ['3M', 91], ['6M', 182], ['1J', 365], ['Alle', 0]];
 // metric: 'weight' = schwerster Satz, 'max10' = geschätztes Max.; tonBy: 'session' | 'week'
 // end = rechter Rand des Zeitfensters (null = heute); sel = Zeitpunkt des angetippten Punkts
 // withDeload: Übungen – Trainings aus Deload-Wochen mitzeigen (sonst verzerren sie den Verlauf)
-const chartState = { mode: 'ex', name: '', metric: 'weight', variant: '', withDeload: false, tonBy: 'session', range: 91, end: null, sel: null };
+const chartState = { mode: 'ex', name: '', metric: 'weight', variant: '', studio: null, withDeload: false, tonBy: 'session', range: 91, end: null, sel: null };
 let chartGeo = null;  // Geometrie der zuletzt gezeichneten Grafik (für Antippen und Ziehen)
 // Das Körpergewicht wird im Ernährungs-Reiter gezeichnet, eine Übung auf ihrer Seite (exercise), alles andere im Verlauf
 // (seit v203 kein eigener Reiter „Diagramme“ mehr)
@@ -395,8 +395,16 @@ function renderAwards() {
   return h;
 }
 
+// v519: Studio-Auswahl im Verlauf einer Übung: null = keine Auswahl (ein Studio oder Übung gilt überall), '' = alle, sonst Studio-ID
+function chartStudio(name) {
+  if (typeof studiosOn !== 'function' || !studiosOn() || !studioSplit(name)) return null;
+  const v = chartState.studio;
+  if (v === '' || (v && studioById(v))) return v;
+  const k = nameKey(name), last = sessionsNewestFirst().find(s => s.entries.some(e => nameKey(e.name) === k));
+  return last ? sesStudio(last) : '';
+}
 function showChartFor(name) {
-  Object.assign(chartState, { name, variant: '', sel: null, end: null });
+  Object.assign(chartState, { name, variant: '', studio: null, sel: null, end: null });
   render();
 }
 
@@ -439,9 +447,10 @@ function chartPoints() {
   }
   const k = nameKey(chartState.name);
   if (!k) return [];
-  const pts = [];
+  const pts = [], cst = chartStudio(chartState.name), multi = cst != null;
   for (const s of [...data.sessions].sort((a, b) => a.date.localeCompare(b.date))) {
     if (s.deload && !chartState.withDeload) continue;
+    if (cst && sesStudio(s) !== cst) continue;
     const e = s.entries.find(en => nameKey(en.name) === k);
     if (!e) continue;
     const fat = typeof sessionFat === 'function' ? sessionFat(s, s.entries.indexOf(e)) : 0;  // Max.: auf frisch umgerechnet
@@ -462,7 +471,7 @@ function chartPoints() {
     if (unit === 'kg' && unitLb()) { v = round1(uW(v)); unit = 'lb'; }  // v303: Einheit lb
     pts.push({
       t: Date.parse(s.date), v, unit, sets,
-      dayName: s.dayName, replacedFrom: e.replacedFrom, deload: !!s.deload,
+      dayName: s.dayName + (multi ? ` | 📍 ${studioName(sesStudio(s))}` : ''), replacedFrom: e.replacedFrom, deload: !!s.deload,
     });
   }
   // Gemischte Einheiten: Einträge mit Gewicht haben Vorrang
@@ -1057,7 +1066,7 @@ function chartDeloadHtml() {
 }
 function exChartHtml(name) {
   const s = chartState;
-  if (nameKey(s.name) !== nameKey(name)) Object.assign(s, { name, variant: '', sel: null, end: null });
+  if (nameKey(s.name) !== nameKey(name)) Object.assign(s, { name, variant: '', studio: null, sel: null, end: null });
   if (!feat('chart-detail')) { s.metric = 'weight'; s.variant = ''; }
   let h = '';
   if (feat('chart-detail')) h += `<div class="seg small">
@@ -1074,6 +1083,10 @@ function exChartHtml(name) {
       `<button class="${s.variant === v ? 'on' : ''}" data-action="chart-variant" data-v="${v}">${label}</button>`).join('')}
     </div>`;
   }
+  // v519: Maschinen und Kabelzüge je Studio (Vorauswahl: Studio des letzten Trainings mit der Übung)
+  const cst = chartStudio(name);
+  if (cst != null) h += `<div class="variants chart-opts studio-row">${[['', 'Alle Studios'], ...data.studios.map(x => [x.id, x.name])].map(([id, l]) =>
+    `<button class="vchip ${cst === id ? 'on' : ''}" data-action="chart-studio" data-s="${id}">📍 ${esc(l)}</button>`).join('')}</div>`;
   h += chartDeloadHtml();  // v297: ab Standard (vorher nur Experte)
   return h + rangeRow() + '<div id="chart-area" class="chart-area"></div><div id="chart-extra"></div>'
     + `<p class="hint explain">Punkt antippen für Details. Zum Verschieben des Zeitraums seitlich wischen. ${s.withDeload
@@ -1125,6 +1138,7 @@ Object.assign(actions, {
   'chart-mode': el => { Object.assign(chartState, { mode: el.dataset.mode, sel: null, end: null }); render(); },
   'chart-pick': el => go('exercise', { name: el.dataset.name, from: 'charts', fromParams: {} }),
   'ton-by': el => { Object.assign(chartState, { tonBy: el.dataset.by, sel: null, end: null }); render(); },
+  'chart-studio': el => { Object.assign(chartState, { studio: el.dataset.s, sel: null, end: null }); render(); },
   'chart-variant': el => { Object.assign(chartState, { variant: el.dataset.v, sel: null }); render(); },
   'chart-metric': el => { Object.assign(chartState, { metric: el.dataset.metric, sel: null }); render(); },
   'chart-deload': () => {

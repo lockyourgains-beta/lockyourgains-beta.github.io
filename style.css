@@ -5519,3 +5519,19 @@ html.yw-open, html.yw-open body { overflow: hidden; }
 .fig3d-forms .fig3d-bad.on { background: #d93d42; color: #fff; }
 .fig3d-thumb { display: block; width: 100%; height: auto; aspect-ratio: 220 / 180; object-fit: contain; }
 .fig3d-leer { display: block; width: 100%; aspect-ratio: 220 / 180; }  /* Übung ohne passende Animation: leere Kachel */
+
+/* v519: Studios */
+.studio-chip.vchip { min-height: 36px; font-size: 15px; }
+.studio-chip.link-btn { margin: 4px 0 0; padding: 4px 0; font-size: 16px; }
+.studio-tag { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 600; color: var(--muted); }
+.studio-back.link-btn { margin: 0 0 0 6px; padding: 0; font-size: 15px; }
+.studio-first { color: var(--muted); font-size: 15px; }
+.studio-line .link-btn { margin: 0; padding: 0; font-size: inherit; }
+.studio-day { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
+.studio-day .variants.plan { margin-top: 8px; }
+.studio-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.studio-head h2 { margin: 0; }
+.studio-head .link-btn { margin: 0; }
+.studio-box .btn.danger { margin-top: 12px; }
+.studio-swaps li small { display: block; color: var(--muted); }
+.chart-opts.studio-row .vchip { flex: 0 1 auto; }
